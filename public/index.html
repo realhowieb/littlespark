@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LittleSpark Studio</title>
+<meta name="description" content="Make printable coloring pages, tracing sheets and illustrated bedtime stories for your child, ready to print as a PDF.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23ffcf3f%27/%3E%3Cpath d=%27M16 6l2.6 6.4L25 13l-5 4.3 1.6 6.7L16 20.4 10.4 24 12 17.3 7 13l6.4-.6z%27 fill=%27%231d1a2f%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Patrick+Hand&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</body>
+</html>
+<style>
+/* VOICE occasion: a cheerful kids' craft table, but the controls stay calm and clear
+   IDEA a crayon box beside a stack of fresh printer paper: crayon tabs pick the activity, the sheets are the real printout
+   PICTURE the live 8.5x11 sheet(s), drawn on canvas exactly as they will print, large on the right
+   COLOUR white ground, sunflower header band, crayon red / green / night blue per mode, sky-blue table under the paper
+   TYPE Fredoka (display) + Nunito (text); Patrick Hand and Quicksand on the printed sheets
+   LAYOUT laptop: controls column left, paper stack right; phone: title, sheet, then controls */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141726);--ink:light-dark(#1d1a2f,#f3f1ea);--soft:light-dark(#5d5a6e,#b8b6c8);
+--band:light-dark(#ffcf3f,#3a3112);--bandink:light-dark(#1d1a2f,#ffe08a);
+--panel:light-dark(#f6f5fb,#1d2134);--line:light-dark(#d9d6e6,#33384f);--field:light-dark(#ffffff,#141726);
+--table:light-dark(#cfe7ff,#10233f);--red:light-dark(#e2412f,#ff6b57);--green:light-dark(#22894f,#4cc97f);--blue:light-dark(#2c49b0,#7d96ff);
+--mode:var(--red)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+body[data-mode=tracing]{--mode:var(--green)}body[data-mode=story]{--mode:var(--blue)}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header.top{background:var(--band);color:var(--bandink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 18px);padding-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:52px;height:52px;flex:none}
+h1{font:600 clamp(30px,4vw,42px)/1.05 Fredoka,sans-serif;letter-spacing:-.02em;margin:0}
+.sub{margin:4px 0 0;font-weight:700;font-size:15px;opacity:.85}
+.btn{font:800 16px Nunito,sans-serif;border:0;border-radius:14px;padding:12px 18px;min-height:46px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.pick:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn:disabled{opacity:.55;cursor:default}
+.pdf{background:var(--ink);color:var(--bg)}
+.pdf:hover:not(:disabled){transform:translateY(-1px)}
+.go{background:var(--mode);color:#fff;width:100%;font-size:17px}
+.go:hover:not(:disabled){filter:brightness(1.08)}
+.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);padding:8px 14px;min-height:40px;font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "controls"}
+@media(min-width:900px){main{grid-template-columns:400px minmax(0,1fr);grid-template-areas:"controls stage";min-height:calc(100svh - 96px)}}
+.controls{grid-area:controls;padding-block:22px 40px;display:flex;flex-direction:column;gap:18px}
+@media(min-width:900px){.controls{padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:22px;border-right:1px solid var(--line)}}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tab{position:relative;border:2px solid var(--line);background:var(--field);color:var(--ink);border-radius:12px 12px 12px 12px;padding:28px 6px 10px;font:700 15px Nunito,sans-serif;cursor:pointer;min-height:64px}
+.tab::before{content:"";position:absolute;left:50%;top:8px;width:46px;height:12px;margin-left:-23px;border-radius:2px 10px 10px 2px;background:var(--c);clip-path:polygon(0 0,78% 0,100% 50%,78% 100%,0 100%)}
+.tab[aria-selected=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--field))}
+.tab[data-m=coloring]{--c:var(--red)}.tab[data-m=tracing]{--c:var(--green)}.tab[data-m=story]{--c:var(--blue)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.card h2{font:600 19px/1.2 Fredoka,sans-serif;margin:0}
+label.f{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:14px}
+input[type=text],textarea,select{font:600 16px Nunito,sans-serif;color:var(--ink);background:var(--field);border:2px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+textarea{resize:vertical;line-height:1.45}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--field);border:2px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:transparent;color:var(--ink);font:700 14px Nunito,sans-serif;border-radius:9px;min-height:38px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--mode);color:#fff}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pick{border:2px solid var(--line);background:var(--field);color:var(--ink);border-radius:12px;padding:10px;font:700 14px Nunito,sans-serif;text-align:left;cursor:pointer;min-height:44px}
+.pick[aria-pressed=true]{border-color:var(--mode);background:color-mix(in srgb,var(--mode) 10%,var(--field))}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px Nunito,sans-serif;cursor:pointer}
+.chip:hover{border-color:var(--mode)}
+.check{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+.check input{width:20px;height:20px;accent-color:var(--mode)}
+.or{display:flex;align-items:center;gap:10px;color:var(--soft);font-weight:700;font-size:13px}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+.status{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;color:var(--soft);min-height:24px}
+.status[data-kind=err]{color:var(--red)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mode);flex:none;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.25;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+.note{font-size:13px;color:var(--soft);margin:0}
+.stage{grid-area:stage;background:var(--table);padding-block:22px 26px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.bar{width:100%;max-width:820px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.bar b{font:600 18px Fredoka,sans-serif}
+.nav{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;white-space:nowrap}
+.nav button{width:40px;height:40px;border-radius:12px;border:2px solid var(--line);background:var(--field);color:var(--ink);font:800 18px Nunito,sans-serif;cursor:pointer}
+.strip{width:100%;max-width:820px;display:flex;gap:24px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;padding-bottom:6px}
+.sheet{flex:0 0 100%;scroll-snap-align:center;display:flex;justify-content:center;margin:0}
+.sheet canvas{display:block;width:min(100%,calc((100svh - 230px)*.7727));min-width:min(100%,300px);height:auto;aspect-ratio:8.5/11;background:#fff;border-radius:4px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 14px 30px -14px rgba(16,35,63,.45)}
+@media(max-width:899px){.sheet canvas{width:100%}}
+.hint{font-size:13px;color:var(--soft);font-weight:700;margin:0;text-align:center}
+</style>
+</head>
+<body>
+<header class="top pad">
+  <div class="brand">
+    <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="3" y="9" width="34" height="40" rx="4" fill="#fff" stroke="#1d1a2f" stroke-width="2.5"/><path d="M10 20h20M10 27h20M10 34h13" stroke="#1d1a2f" stroke-width="2.5" stroke-linecap="round"/><g transform="rotate(35 40 20)"><rect x="34" y="2" width="10" height="34" rx="2" fill="#e2412f" stroke="#1d1a2f" stroke-width="2.5"/><path d="M34 36l5 9 5-9z" fill="#ffcf3f" stroke="#1d1a2f" stroke-width="2.5" stroke-linejoin="round"/></g></svg>
+    <div><h1>LittleSpark Studio</h1><p class="sub">Coloring pages, tracing sheets and bedtime stories, ready to print</p></div>
+  </div>
+  <button class="btn pdf" id="pdfBtn" type="button">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+    <span id="pdfLabel">Download PDF</span>
+  </button>
+</header>
+
+<main>
+  <section class="controls" aria-label="Make a page">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-m="coloring" id="tab-coloring" aria-selected="true">Coloring</button>
+      <button class="tab" role="tab" data-m="tracing" id="tab-tracing" aria-selected="false">Tracing</button>
+      <button class="tab" role="tab" data-m="story" id="tab-story" aria-selected="false">Story</button>
+    </div>
+
+    <div class="card">
+      <h2>Who is it for?</h2>
+      <label class="f">Child's name<input type="text" id="name" maxlength="24" autocomplete="off"></label>
+      <div class="f" style="display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:14px">Age
+        <div class="seg" id="age"><button type="button" data-v="3-4">3–4</button><button type="button" data-v="5-6">5–6</button><button type="button" data-v="7-8">7–8</button></div>
+      </div>
+      <label class="f">Page border<select id="border"><option value="stars">Stars and moons</option><option value="dots">Polka dots</option><option value="classic">Simple frame</option><option value="none">No border</option></select></label>
+    </div>
+
+    <div class="card" data-panel="coloring">
+      <h2>What should we color?</h2>
+      <label class="f">Describe a picture<textarea id="cPrompt" rows="2" maxlength="240"></textarea></label>
+      <div class="chips">
+        <button class="chip" type="button" data-c="A friendly dinosaur eating a giant ice cream on the moon">Dino on the moon</button>
+        <button class="chip" type="button" data-c="A unicorn baking cupcakes in a cozy kitchen">Unicorn baker</button>
+        <button class="chip" type="button" data-c="A puppy driving a smiling fire truck">Puppy fire truck</button>
+        <button class="chip" type="button" data-c="A turtle family having a picnic under a big tree">Turtle picnic</button>
+      </div>
+      <button class="btn go" type="button" id="cGo">Draw my coloring page</button>
+      <div class="or">or pick a ready-made scene</div>
+      <div class="picks" id="scenes"></div>
+      <label class="check"><input type="checkbox" id="cFact"> Print a fun fact at the bottom</label>
+    </div>
+
+    <div class="card" data-panel="tracing" hidden>
+      <h2>What should we trace?</h2>
+      <div class="picks">
+        <button class="pick" type="button" data-t="name">Their name</button>
+        <button class="pick" type="button" data-t="upper">A to Z</button>
+        <button class="pick" type="button" data-t="lower">a to z</button>
+        <button class="pick" type="button" data-t="numbers">1 to 20</button>
+      </div>
+      <label class="f">Words about a topic<span style="display:flex;gap:8px"><input type="text" id="tTopic" maxlength="40" placeholder="dinosaurs, the beach, colors…"><button class="btn go" type="button" id="tGo" style="width:auto;flex:none">Make words</button></span></label>
+      <label class="f">Lines to trace (one row each)<textarea id="tLines" rows="6" maxlength="600"></textarea></label>
+      <div class="row2">
+        <label class="f">Line size<select id="tSize"><option value="large">Big (pre-K)</option><option value="medium">Medium (K)</option><option value="compact">Small (1st grade)</option></select></label>
+        <label class="f">Letters<select id="tStyle"><option value="outline">Dotted outline</option><option value="shaded">Light gray</option><option value="hybrid">Trace one, then write</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="tBadge"> Add a star to color in when done</label>
+    </div>
+
+    <div class="card" data-panel="story" hidden>
+      <h2>Tonight's story</h2>
+      <label class="f">Co-star<input type="text" id="sChar" maxlength="80"></label>
+      <label class="f">The adventure<textarea id="sTheme" rows="2" maxlength="240"></textarea></label>
+      <div class="chips">
+        <button class="chip" type="button" data-s="Pip the baby owl|Finding out the dark night sky is cozy and full of friendly fireflies">Cozy night owl</button>
+        <button class="chip" type="button" data-s="Sparky the gentle baby dragon|Toasting marshmallows with woodland friends before bed">Gentle dragon</button>
+        <button class="chip" type="button" data-s="Captain Whiskers the space kitten|Landing on Pillow Planet, where every crater is a soft bed">Pillow Planet</button>
+      </div>
+      <div class="f" style="display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:14px">Pictures
+        <div class="seg" id="sArt" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-v="color">Soft colors</button><button type="button" data-v="line">Color them in</button></div>
+      </div>
+      <button class="btn go" type="button" id="sGo">Write and illustrate</button>
+    </div>
+
+    <div class="status" id="status" aria-live="polite"></div>
+    <label class="check"><input type="checkbox" id="bundle"> Put all three activities in one PDF</label>
+  </section>
+
+  <section class="stage pad" aria-label="Printable preview">
+    <div class="bar"><b id="stageTitle">Coloring page</b>
+      <div class="nav" id="nav" hidden><button type="button" id="prev" aria-label="Previous page">‹</button><span id="count">1 of 1</span><button type="button" id="next" aria-label="Next page">›</button></div>
+    </div>
+    <div class="strip" id="strip" tabindex="0" aria-label="Pages"></div>
+    <p class="hint" id="hint">US Letter, 8.5 × 11 in. What you see is exactly what prints.</p>
+  </section>
+</main>
+
+<script>
+{
+const VECTOR_SCENES = {
+      space: {
+        title: "Space Explorer Mission",
+        fact: "Fun Fact: Astronauts grow up to 2 inches taller in space because there is no gravity!",
+        svg: `
+          <svg viewBox="0 0 600 680" class="w-full h-full" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="12" y="12" width="576" height="656" rx="24" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Distant Spiral Galaxy & Twinkling Stars -->
+            <path d="M 380 85 C 405 65 445 80 435 110 C 425 135 380 125 385 100 C 390 85 415 88 412 104" stroke-width="3.5"/>
+            <polygon points="265,55 273,77 296,77 278,90 285,112 265,99 245,112 252,90 234,77 257,77" stroke-width="4" fill="#FFFFFF"/>
+            <polygon points="82,315 89,333 108,333 93,344 99,362 82,351 65,362 71,344 56,333 75,333" stroke-width="4" fill="#FFFFFF"/>
+            <polygon points="525,265 532,283 551,283 536,294 542,312 525,301 508,312 514,294 499,283 518,283" stroke-width="4" fill="#FFFFFF"/>
+            <circle cx="215" cy="145" r="6" stroke-width="3.5"/>
+            <circle cx="485" cy="185" r="7" stroke-width="3.5"/>
+            <circle cx="145" cy="435" r="6" stroke-width="3.5"/>
+
+            <!-- Smiling Ringed Saturn (Top Left) -->
+            <g transform="translate(115, 130)">
+              <path d="M -98 22 C -115 -5 115 -38 98 -10" stroke-width="4.5"/>
+              <circle cx="0" cy="0" r="52" stroke-width="5" fill="#FFFFFF"/>
+              <path d="M -98 22 C -75 45 85 20 98 -10" stroke-width="5" fill="none"/>
+              <path d="M -82 18 C -60 34 68 14 82 -8" stroke-width="3" fill="none"/>
+              <circle cx="-16" cy="-10" r="4.5" fill="#111827"/>
+              <circle cx="16" cy="-12" r="4.5" fill="#111827"/>
+              <path d="M -12 8 Q 0 20 12 7" stroke-width="4"/>
+            </g>
+
+            <!-- Sleeping Crescent Moon with Nightcap (Top Right) -->
+            <g transform="translate(505, 105)">
+              <path d="M -10 -48 A 54 54 0 1 0 38 42 A 42 42 0 1 1 -10 -48 Z" stroke-width="4.5" fill="#FFFFFF"/>
+              <path d="M -24 -12 Q -16 -6 -8 -12" stroke-width="3.5"/>
+              <path d="M -18 8 Q -10 14 -4 8" stroke-width="3.5"/>
+            </g>
+
+            <!-- Detailed Hero Rocket Ship (Center) -->
+            <g transform="translate(295, 315) rotate(-14)">
+              <!-- Exhaust Plume & Clouds -->
+              <path d="M -38 128 Q -52 175 -20 205 Q -8 182 0 225 Q 10 182 22 205 Q 52 175 38 128 Z" stroke-width="4.5" fill="#FFFFFF"/>
+              <path d="M -18 128 Q 0 172 18 128" stroke-width="3.5"/>
+              <!-- Side Booster Fins -->
+              <path d="M -54 45 C -95 65 -112 105 -105 130 L -46 112 Z" stroke-width="5" fill="#FFFFFF"/>
+              <path d="M 54 45 C 95 65 112 105 105 130 L 46 112 Z" stroke-width="5" fill="#FFFFFF"/>
+              <!-- Thruster Nozzle -->
+              <path d="M -36 118 L -44 134 L 44 134 L 36 118 Z" stroke-width="4.5" fill="#FFFFFF"/>
+              <!-- Main Fuselage -->
+              <path d="M 0 -165 C 62 -98 68 18 48 118 L -48 118 C -68 18 -62 -98 0 -165 Z" stroke-width="5.5" fill="#FFFFFF"/>
+              <!-- Nose Cone Collar & Rivets -->
+              <path d="M -42 -84 Q 0 -66 42 -84" stroke-width="4.5"/>
+              <circle cx="-22" cy="-84" r="2.5" fill="#111827"/>
+              <circle cx="0" cy="-78" r="2.5" fill="#111827"/>
+              <circle cx="22" cy="-84" r="2.5" fill="#111827"/>
+              <!-- Large Porthole Window -->
+              <circle cx="0" cy="-10" r="38" stroke-width="5" fill="#FFFFFF"/>
+              <circle cx="0" cy="-10" r="28" stroke-width="3.5" fill="#FFFFFF"/>
+              <!-- Cute Astronaut Puppy inside Porthole -->
+              <path d="M -18 -12 C -24 -2 -22 8 -14 8" stroke-width="3.5" fill="#FFFFFF"/>
+              <path d="M 18 -12 C 24 -2 22 8 14 8" stroke-width="3.5" fill="#FFFFFF"/>
+              <circle cx="0" cy="-8" r="15" stroke-width="3.5" fill="#FFFFFF"/>
+              <circle cx="-6" cy="-11" r="2.8" fill="#111827"/>
+              <circle cx="6" cy="-11" r="2.8" fill="#111827"/>
+              <ellipse cx="0" cy="-5" rx="4" ry="2.8" fill="#111827"/>
+              <path d="M -5 1 Q 0 6 5 1" stroke-width="2.8"/>
+              <!-- Lower Hull Panels & Center Fin -->
+              <path d="M -36 52 L 36 52" stroke-width="4"/>
+              <path d="M 0 52 L 0 128" stroke-width="5"/>
+            </g>
+
+            <!-- Moon Crater Surface & Astronaut Flag at Bottom -->
+            <path d="M 14 575 Q 175 525 335 568 Q 475 605 586 555 L 586 650 Q 586 666 570 666 L 30 666 Q 14 666 14 650 Z" stroke-width="5" fill="#FFFFFF"/>
+            <ellipse cx="115" cy="605" rx="38" ry="13" stroke-width="4" fill="#FFFFFF"/>
+            <ellipse cx="315" cy="622" rx="48" ry="15" stroke-width="4" fill="#FFFFFF"/>
+            <ellipse cx="495" cy="602" rx="34" ry="12" stroke-width="4" fill="#FFFFFF"/>
+
+            <!-- Friendly Alien Waving Beside UFO (Bottom Right) -->
+            <g transform="translate(468, 495)">
+              <path d="M -34 -8 A 34 30 0 0 1 34 -8" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="0" cy="-15" r="13" stroke-width="3.8" fill="#FFFFFF"/>
+              <line x1="-6" y1="-27" x2="-10" y2="-38" stroke-width="3.5"/>
+              <circle cx="-11" cy="-40" r="3.5" fill="#111827"/>
+              <line x1="6" y1="-27" x2="10" y2="-38" stroke-width="3.5"/>
+              <circle cx="11" cy="-40" r="3.5" fill="#111827"/>
+              <circle cx="-5" cy="-16" r="2.5" fill="#111827"/>
+              <circle cx="5" cy="-16" r="2.5" fill="#111827"/>
+              <path d="M -4 -9 Q 0 -5 4 -9" stroke-width="2.8"/>
+              <ellipse cx="0" cy="0" rx="64" ry="18" stroke-width="5" fill="#FFFFFF"/>
+              <circle cx="-34" cy="0" r="4.5" stroke-width="3"/>
+              <circle cx="0" cy="3" r="4.5" stroke-width="3"/>
+              <circle cx="34" cy="0" r="4.5" stroke-width="3"/>
+            </g>
+          </svg>
+        `
+      },
+
+      dino: {
+        title: "Friendly Dino Valley",
+        fact: "Fun Fact: A Brachiosaurus was as tall as a four-story building and ate leafy treetops!",
+        svg: `
+          <svg viewBox="0 0 600 680" class="w-full h-full" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="12" y="12" width="576" height="656" rx="24" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Smiling Sun & Fluffy Clouds -->
+            <g transform="translate(495, 95)">
+              <circle cx="0" cy="0" r="40" stroke-width="5" fill="#FFFFFF"/>
+              <line x1="0" y1="-60" x2="0" y2="-48" stroke-width="4.5"/>
+              <line x1="0" y1="48" x2="0" y2="60" stroke-width="4.5"/>
+              <line x1="-60" y1="0" x2="-48" y2="0" stroke-width="4.5"/>
+              <line x1="48" y1="0" x2="60" y2="0" stroke-width="4.5"/>
+              <line x1="-42" y1="-42" x2="-34" y2="-34" stroke-width="4.5"/>
+              <line x1="34" y1="34" x2="42" y2="42" stroke-width="4.5"/>
+              <line x1="42" y1="-42" x2="34" y2="-34" stroke-width="4.5"/>
+              <line x1="-34" y1="34" x2="-42" y2="42" stroke-width="4.5"/>
+              <circle cx="-12" cy="-6" r="4" fill="#111827"/>
+              <circle cx="12" cy="-6" r="4" fill="#111827"/>
+              <path d="M -11 10 Q 0 21 11 10" stroke-width="4"/>
+            </g>
+            <path d="M 65 110 C 45 110 42 84 62 78 C 70 55 104 55 112 78 C 134 81 132 110 108 110 Z" stroke-width="4.5" fill="#FFFFFF"/>
+
+            <!-- Volcano & Palm Tree in Background -->
+            <path d="M 345 470 L 415 260 L 465 260 L 535 470 Z" stroke-width="5" fill="#FFFFFF"/>
+            <path d="M 415 260 Q 428 282 440 264 Q 452 282 465 260" stroke-width="4.5"/>
+            <path d="M 412 230 C 396 230 392 208 410 202 C 416 184 444 184 450 202 C 468 205 466 230 448 230 Z" stroke-width="4.5" fill="#FFFFFF"/>
+
+            <!-- Prehistoric Palm Tree (Left) -->
+            <path d="M 62 520 Q 52 390 72 280 L 92 280 Q 75 390 88 520 Z" stroke-width="4.5" fill="#FFFFFF"/>
+            <path d="M 82 280 Q 30 255 22 295 Q 55 290 82 280 Z" stroke-width="4.5" fill="#FFFFFF"/>
+            <path d="M 82 280 Q 45 220 95 215 Q 92 250 82 280 Z" stroke-width="4.5" fill="#FFFFFF"/>
+            <path d="M 82 280 Q 135 225 155 268 Q 118 275 82 280 Z" stroke-width="4.5" fill="#FFFFFF"/>
+
+            <!-- Rolling Hills -->
+            <path d="M 14 525 Q 190 470 355 525 Q 475 562 586 515" stroke-width="5"/>
+
+            <!-- Expressive Happy Brachiosaurus -->
+            <g transform="translate(230, 385)">
+              <!-- Back Legs -->
+              <path d="M -52 105 L -52 195 L -16 195 L -16 122" stroke-width="5" fill="#FFFFFF"/>
+              <path d="M 28 112 L 28 195 L 62 195 L 62 115" stroke-width="5" fill="#FFFFFF"/>
+              <!-- Main Body, Sweeping Tail & Long Neck -->
+              <path d="M -78 85 C -155 78 -195 25 -202 -12 C -175 85 -95 128 -48 128 L 58 128 C 88 118 98 35 94 -138 C 112 -140 138 -155 134 -192 C 130 -232 66 -228 66 -184 C 66 -130 68 -35 50 32 C 12 2 -82 15 -78 85 Z" stroke-width="5.5" fill="#FFFFFF"/>
+              <!-- Front Legs -->
+              <path d="M -25 118 L -25 202 L 12 202 L 12 122" stroke-width="5" fill="#FFFFFF"/>
+              <path d="M 55 112 L 55 202 L 90 202 L 90 105" stroke-width="5" fill="#FFFFFF"/>
+              <!-- Toe Nails -->
+              <path d="M -20 202 A 6 6 0 0 1 -10 202 M 0 202 A 6 6 0 0 1 10 202" stroke-width="3.5"/>
+              <path d="M 60 202 A 6 6 0 0 1 70 202 M 80 202 A 6 6 0 0 1 88 202" stroke-width="3.5"/>
+              <!-- Friendly Dino Head & Smile -->
+              <circle cx="106" cy="-194" r="7" stroke-width="3.5" fill="#FFFFFF"/>
+              <circle cx="108" cy="-194" r="3.5" fill="#111827"/>
+              <path d="M 94 -172 Q 112 -158 128 -174" stroke-width="4.5"/>
+              <circle cx="122" cy="-185" r="2.5" fill="#111827"/>
+              <!-- Dino Back Spots -->
+              <circle cx="-28" cy="52" r="13" stroke-width="4"/>
+              <circle cx="14" cy="48" r="15" stroke-width="4"/>
+              <circle cx="-6" cy="84" r="11" stroke-width="4"/>
+              <circle cx="38" cy="80" r="12" stroke-width="4"/>
+            </g>
+
+            <!-- Cute Baby Dino Hatching from Cracked Egg (Bottom Right) -->
+            <g transform="translate(480, 565)">
+              <path d="M -24 14 C -24 -30 24 -30 24 14" stroke-width="5" fill="#FFFFFF"/>
+              <polygon points="-8,-26 0,-40 8,-26" stroke-width="4" fill="#FFFFFF"/>
+              <circle cx="-8" cy="-7" r="3.5" fill="#111827"/>
+              <circle cx="8" cy="-7" r="3.5" fill="#111827"/>
+              <path d="M -6 5 Q 0 11 6 5" stroke-width="3.5"/>
+              <path d="M -40 16 C -44 68 44 68 40 16 L 24 27 L 8 11 L -8 27 L -24 11 Z" stroke-width="5" fill="#FFFFFF"/>
+            </g>
+          </svg>
+        `
+      },
+
+      castle: {
+        title: "Magical Kingdom Castle",
+        fact: "Fun Fact: Real castles had spiral staircases built clockwise so defenders had extra room!",
+        svg: `
+          <svg viewBox="0 0 600 680" class="w-full h-full" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="12" y="12" width="576" height="656" rx="24" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Fluffy Clouds & Rainbow -->
+            <path d="M 105 345 A 195 195 0 0 1 495 345" stroke-width="5"/>
+            <path d="M 130 345 A 170 170 0 0 1 470 345" stroke-width="4.5"/>
+            <path d="M 155 345 A 145 145 0 0 1 445 345" stroke-width="4.5"/>
+            <path d="M 65 115 C 45 115 40 88 62 82 C 70 58 105 58 114 82 C 138 85 135 115 110 115 Z" stroke-width="4.5" fill="#FFFFFF"/>
+            <path d="M 465 125 C 445 125 440 98 462 92 C 470 68 505 68 514 92 C 538 95 535 125 510 125 Z" stroke-width="4.5" fill="#FFFFFF"/>
+
+            <!-- Center Tall Spire -->
+            <rect x="242" y="210" width="116" height="360" stroke-width="5" fill="#FFFFFF"/>
+            <polygon points="228,210 300,112 372,210" stroke-width="5" fill="#FFFFFF"/>
+            <line x1="300" y1="112" x2="300" y2="68" stroke-width="4.5"/>
+            <path d="M 300 70 L 346 83 L 300 96 Z" stroke-width="4" fill="#FFFFFF"/>
+
+            <!-- Side Towers -->
+            <rect x="122" y="288" width="96" height="282" stroke-width="5" fill="#FFFFFF"/>
+            <polygon points="112,288 170,206 228,288" stroke-width="5" fill="#FFFFFF"/>
+            <rect x="382" y="288" width="96" height="282" stroke-width="5" fill="#FFFFFF"/>
+            <polygon points="372,288 430,206 488,288" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Battlements & Main Wall -->
+            <path d="M 218 385 L 218 364 L 242 364 L 242 385 L 266 385 L 266 364 L 290 364 L 290 385 L 310 385 L 310 364 L 334 364 L 334 385 L 358 385 L 358 364 L 382 364 L 382 385" stroke-width="4.5" fill="#FFFFFF"/>
+            <rect x="218" y="385" width="164" height="185" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Grand Wooden Arched Gate -->
+            <path d="M 256 570 L 256 482 A 44 44 0 0 1 344 482 L 344 570 Z" stroke-width="5" fill="#FFFFFF"/>
+            <line x1="300" y1="438" x2="300" y2="570" stroke-width="4"/>
+            <circle cx="286" cy="515" r="5" fill="#111827"/>
+            <circle cx="314" cy="515" r="5" fill="#111827"/>
+
+            <!-- Castle Windows & Brick Details -->
+            <path d="M 282 285 L 282 252 A 18 18 0 0 1 318 252 L 318 285 Z" stroke-width="4.5"/>
+            <path d="M 154 365 L 154 335 A 16 16 0 0 1 186 335 L 186 365 Z" stroke-width="4.5"/>
+            <path d="M 414 365 L 414 335 A 16 16 0 0 1 446 335 L 446 365 Z" stroke-width="4.5"/>
+            <path d="M 142 445 H 168 M 432 485 H 458 M 234 425 H 258" stroke-width="3.5"/>
+
+            <!-- Cute Friendly Unicorn Beside Castle (Bottom Left) -->
+            <g transform="translate(88, 515)">
+              <ellipse cx="0" cy="22" rx="28" ry="20" stroke-width="4.5" fill="#FFFFFF"/>
+              <path d="M -18 38 L -18 55 M -6 40 L -6 55 M 10 40 L 10 55 M 20 38 L 20 55" stroke-width="4.5"/>
+              <circle cx="18" cy="-6" r="18" stroke-width="4.5" fill="#FFFFFF"/>
+              <polygon points="22,-22 34,-44 32,-18" stroke-width="4" fill="#FFFFFF"/>
+              <circle cx="22" cy="-8" r="3" fill="#111827"/>
+              <path d="M 20 2 Q 26 7 32 1" stroke-width="3"/>
+              <path d="M -28 18 Q -48 8 -42 34" stroke-width="4"/>
+            </g>
+
+            <!-- Ground & Winding Cobblestone Path -->
+            <line x1="28" y1="570" x2="572" y2="570" stroke-width="5"/>
+            <path d="M 262 570 Q 228 615 245 655 M 338 570 Q 320 615 358 655" stroke-width="4.5"/>
+          </svg>
+        `
+      },
+
+      ocean: {
+        title: "Underwater Reef Friends",
+        fact: "Fun Fact: Octopuses have three hearts and love collecting shiny seashells on the ocean floor!",
+        svg: `
+          <svg viewBox="0 0 600 680" class="w-full h-full" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="12" y="12" width="576" height="656" rx="24" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Ocean Surface Waves -->
+            <path d="M 35 68 Q 85 48 135 68 T 235 68 T 335 68 T 435 68 T 535 68" stroke-width="4.5"/>
+
+            <!-- Cheerful Smiling Octopus (Center) -->
+            <g transform="translate(295, 295)">
+              <path d="M -68 32 C -128 42 -148 105 -106 126 C -82 138 -74 106 -96 95" stroke-width="5.5"/>
+              <path d="M -42 52 C -76 106 -66 168 -24 168 C -4 168 -8 136 -30 136" stroke-width="5.5"/>
+              <path d="M 42 52 C 76 106 66 168 24 168 C 4 168 8 136 30 136" stroke-width="5.5"/>
+              <path d="M 68 32 C 128 42 148 105 106 126 C 82 138 74 106 96 95" stroke-width="5.5"/>
+              <path d="M -80 34 C -94 -68 94 -68 80 34 C 66 66 -66 66 -80 34 Z" stroke-width="5.5" fill="#FFFFFF"/>
+              <circle cx="-26" cy="-5" r="12" stroke-width="4" fill="#FFFFFF"/>
+              <circle cx="-24" cy="-5" r="5.5" fill="#111827"/>
+              <circle cx="26" cy="-5" r="12" stroke-width="4" fill="#FFFFFF"/>
+              <circle cx="24" cy="-5" r="5.5" fill="#111827"/>
+              <path d="M -16 18 Q 0 35 16 18" stroke-width="4.5"/>
+              <circle cx="-48" cy="-18" r="7" stroke-width="3"/>
+              <circle cx="48" cy="-18" r="7" stroke-width="3"/>
+            </g>
+
+            <!-- Happy Whale (Top Left) -->
+            <g transform="translate(132, 145)">
+              <path d="M 0 -28 Q -12 -52 -26 -44 M 0 -28 Q 12 -52 26 -44" stroke-width="3.5"/>
+              <path d="M -58 0 C -36 -36 38 -36 58 0 C 38 36 -36 36 -58 0 Z" stroke-width="4.5" fill="#FFFFFF"/>
+              <polygon points="54,0 86,-22 86,22" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="-26" cy="-6" r="4" fill="#111827"/>
+              <path d="M -36 8 Q -22 19 -10 8" stroke-width="3.5"/>
+            </g>
+
+            <!-- Friendly Sea Turtle (Top Right) -->
+            <g transform="translate(465, 165)">
+              <ellipse cx="0" cy="0" rx="48" ry="34" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="-58" cy="-4" r="16" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="-62" cy="-7" r="3" fill="#111827"/>
+              <path d="M -25 28 L -42 54 L -12 34" stroke-width="4.5" fill="#FFFFFF"/>
+              <path d="M 20 28 L 36 52 L 38 25" stroke-width="4.5" fill="#FFFFFF"/>
+              <polygon points="-16,-13 16,-13 24,8 0,22 -24,8" stroke-width="3.5"/>
+            </g>
+
+            <!-- Bubbles -->
+            <circle cx="195" cy="215" r="12" stroke-width="4"/>
+            <circle cx="178" cy="185" r="8" stroke-width="3.5"/>
+            <circle cx="405" cy="235" r="14" stroke-width="4"/>
+            <circle cx="425" cy="205" r="9" stroke-width="3.5"/>
+
+            <!-- Ocean Floor, Kelp, Scallop Shell & Starfish -->
+            <path d="M 14 585 Q 165 555 300 585 T 586 575" stroke-width="5"/>
+            <path d="M 85 578 Q 65 525 88 480 Q 108 435 82 395" stroke-width="5"/>
+            <path d="M 122 576 Q 140 530 118 490 Q 98 450 124 415" stroke-width="5"/>
+            <path d="M 505 578 Q 485 520 510 475 Q 530 430 502 390" stroke-width="5"/>
+            <polygon points="295,535 307,565 340,565 314,585 324,615 295,596 266,615 276,585 250,565 283,565" stroke-width="4.5" fill="#FFFFFF"/>
+          </svg>
+        `
+      },
+
+      safari: {
+        title: "Jungle Safari Friends",
+        fact: "Fun Fact: A giraffe's spots are just like human fingerprints—no two giraffes have the same pattern!",
+        svg: `
+          <svg viewBox="0 0 600 680" class="w-full h-full" fill="none" stroke="#111827" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="12" y="12" width="576" height="656" rx="24" stroke-width="5" fill="#FFFFFF"/>
+
+            <!-- Lush Jungle Leaves Top Corners -->
+            <path d="M 20 85 Q 85 85 125 30 M 20 130 Q 110 120 155 45" stroke-width="5"/>
+            <path d="M 580 85 Q 515 85 475 30 M 580 130 Q 490 120 445 45" stroke-width="5"/>
+
+            <!-- Happy Lion Cub (Left) -->
+            <g transform="translate(185, 365)">
+              <circle cx="0" cy="-45" r="88" stroke-width="5.5" fill="#FFFFFF"/>
+              <circle cx="0" cy="-45" r="58" stroke-width="5" fill="#FFFFFF"/>
+              <circle cx="-46" cy="-92" r="18" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="46" cy="-92" r="18" stroke-width="4.5" fill="#FFFFFF"/>
+              <circle cx="-20" cy="-52" r="5" fill="#111827"/>
+              <circle cx="20" cy="-52" r="5" fill="#111827"/>
+              <polygon points="-10,-34 10,-34 0,-22" fill="#111827"/>
+              <path d="M 0 -22 L 0 -12 M -16 -14 Q 0 -2 16 -14" stroke-width="4"/>
+              <path d="M -52 38 C -65 115 -55 175 -35 190 L 35 190 C 55 175 65 115 52 38" stroke-width="5" fill="#FFFFFF"/>
+              <ellipse cx="-26" cy="188" rx="22" ry="14" stroke-width="4.5" fill="#FFFFFF"/>
+              <ellipse cx="26" cy="188" rx="22" ry="14" stroke-width="4.5" fill="#FFFFFF"/>
+            </g>
+
+            <!-- Tall Smiling Giraffe (Right) -->
+            <g transform="translate(415, 295)">
+              <path d="M -25 -95 L -35 125 C -65 135 -75 185 -65 255 L 45 255 C 55 185 45 125 22 115 L 18 -95 Z" stroke-width="5" fill="#FFFFFF"/>
+              <ellipse cx="-4" cy="-115" rx="38" ry="46" stroke-width="5" fill="#FFFFFF"/>
+              <line x1="-18" y1="-158" x2="-22" y2="-182" stroke-width="4.5"/>
+              <circle cx="-22" cy="-185" r="6" fill="#111827"/>
+              <line x1="12" y1="-158" x2="16" y2="-182" stroke-width="4.5"/>
+              <circle cx="16" cy="-185" r="6" fill="#111827"/>
+              <ellipse cx="-48" cy="-125" rx="16" ry="8" transform="rotate(-20 -48 -125)" stroke-width="4" fill="#FFFFFF"/>
+              <ellipse cx="40" cy="-125" rx="16" ry="8" transform="rotate(20 40 -125)" stroke-width="4" fill="#FFFFFF"/>
+              <circle cx="-16" cy="-122" r="4.5" fill="#111827"/>
+              <circle cx="10" cy="-122" r="4.5" fill="#111827"/>
+              <ellipse cx="-3" cy="-94" rx="22" ry="15" stroke-width="4" fill="#FFFFFF"/>
+              <path d="M -12 -92 Q -3 -84 6 -92" stroke-width="3.5"/>
+              <rect x="-15" y="-42" width="18" height="18" rx="5" stroke-width="3.5"/>
+              <rect x="-8" y="8" width="20" height="20" rx="5" stroke-width="3.5"/>
+              <rect x="-18" y="58" width="18" height="18" rx="5" stroke-width="3.5"/>
+              <rect x="-25" y="145" width="24" height="24" rx="6" stroke-width="3.5"/>
+              <rect x="8" y="165" width="22" height="22" rx="6" stroke-width="3.5"/>
+            </g>
+
+            <!-- Savanna Grass Ground -->
+            <path d="M 35 555 L 565 555" stroke-width="5"/>
+          </svg>
+        `
+      }
+    };
+const NAMES={space:"Space explorer",dino:"Dino valley",castle:"Magic castle",ocean:"Underwater reef",safari:"Jungle safari"};
+
+const S={mode:"coloring",name:"Leo",age:"5-6",border:"stars",bundle:false,
+  coloring:{src:"space",prompt:"A friendly astronaut cat floating next to a smiling rocket and Saturn",ai:null,showFact:true},
+  tracing:{lines:"",size:"medium",style:"outline",badge:true,topic:""},
+  story:{character:"Barnaby the sleepy little red panda",theme:"Sailing a glowing paper boat down the Starlight River to help the Moon tuck in the clouds",art:"color",data:null}};
+S.tracing.lines=nameLines("Leo")+"\nA  B  C  D  E  F  G\nH  I  J  K  L  M  N\nO  P  Q  R  S  T  U\nV  W  X  Y  Z";
+
+const SAMPLE={title:"{N} and the Starlight River",look:"",sample:true,
+  pages:[
+  "As twilight painted the ceiling lavender, {N} climbed aboard a glowing paper boat tied up beside the pillow dock. At the front sat Barnaby, a sleepy little red panda in a captain's cap woven from moonbeams.",
+  "Together they drifted down the Starlight River, where silver minnows leaped like shooting stars and the willows hummed a slow, steady lullaby. Every ripple rocked the boat back and forth like a warm cradle.",
+  "At the edge of Velvet Bay, the big round Moon gave an enormous yawn. The clouds still needed tucking in! {N} and Barnaby fluffed each cloud pillow until the whole sky sighed with comfort.",
+  "Mission complete, the little boat floated softly home. {N} took one deep, cozy breath, pulled the blanket up snug, and drifted into sweet dreams while Barnaby kept watch beside the stars."].map(t=>({text:t,svg:null})),
+  reflection:"What is one cozy thing you are thankful for tonight?",cover:{svg:null}};
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const ageText=()=>"Ages "+S.age.replace("-","–");
+const fill=t=>String(t||"").replaceAll("{N}",S.name||"you");
+function nameLines(n){n=(n||"Name").trim()||"Name";const k=n.length<=4?3:n.length<=7?2:1;const r=Array(k).fill(n).join("     ");return r+"\n"+r}
+let ctl=null, busyFlag=false;
+async function api(name,body,signal){let r;try{r=await fetch("/api/"+name,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal})}
+  catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};throw{message:"Couldn't reach the studio. Check your connection and try again."}}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw{message:j.error||"Something went wrong. Please try again."};return j}
+
+function status(msg,kind,showStop){const el=$("status");el.textContent="";el.dataset.kind=kind||"";if(!msg)return;
+  if(kind==="busy"){const d=document.createElement("span");d.className="dot";el.append(d)}
+  const t=document.createElement("span");t.textContent=msg;el.append(t);
+  if(showStop){const b=document.createElement("button");b.className="btn ghost";b.type="button";b.textContent="Stop";b.onclick=()=>ctl?.abort();el.append(b)}}
+function setBusy(on){busyFlag=on;["cGo","tGo","sGo"].forEach(id=>$(id).disabled=on)}
+const errCopy=e=>(e&&e.message)||"Something went wrong. Please try again.";
+
+/* ---------- SVG -> image cache ---------- */
+const imgs=new Map();
+function getImg(svg){if(!svg)return Promise.resolve(null);if(imgs.has(svg))return imgs.get(svg).p;
+  let s=svg.trim(),url;if(s.startsWith("data:image/"))url=s;else{if(!/xmlns=/.test(s.slice(0,300)))s=s.replace(/<svg/i,'<svg xmlns="http://www.w3.org/2000/svg"');url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)}
+  const rec={v:null};rec.p=new Promise(res=>{const im=new Image();im.onload=()=>{rec.v=im;res(im)};im.onerror=()=>res(null);im.src=url});
+  imgs.set(svg,rec);return rec.p}
+const imgNow=svg=>svg&&imgs.get(svg)?imgs.get(svg).v:null;
+
+function nightSvg(line){const k="#2b2d42",F=c=>line?"#fff":c,w=line?4:3;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560"><rect width="800" height="560" fill="${F("#31406e")}" stroke="${k}" stroke-width="${line?0:0}"/>
+  <circle cx="640" cy="110" r="62" fill="${F("#fbe7b5")}" stroke="${k}" stroke-width="${w}"/><circle cx="618" cy="100" r="9" fill="${F("#f1d293")}" stroke="${k}" stroke-width="2"/><circle cx="660" cy="132" r="6" fill="${F("#f1d293")}" stroke="${k}" stroke-width="2"/>
+  ${[[90,70],[210,140],[330,60],[460,120],[740,240],[150,230],[530,40]].map(([x,y])=>`<path d="M${x} ${y-14}L${x+4} ${y-4}L${x+14} ${y}L${x+4} ${y+4}L${x} ${y+14}L${x-4} ${y+4}L${x-14} ${y}L${x-4} ${y-4}Z" fill="${F("#fff3c4")}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>`).join("")}
+  <path d="M0 330Q160 270 330 320T800 300V560H0Z" fill="${F("#47578f")}" stroke="${k}" stroke-width="${w}"/>
+  <path d="M0 400Q200 360 400 400T800 390V560H0Z" fill="${F("#6f84c4")}" stroke="${k}" stroke-width="${w}"/>
+  <path d="M60 430Q300 410 520 440T800 430" stroke="${line?k:"#c9d6ff"}" stroke-width="3" fill="none" stroke-dasharray="14 12"/>
+  <g transform="translate(330 330)"><path d="M0 70L200 70L170 110L30 110Z" fill="${F("#fff7e6")}" stroke="${k}" stroke-width="${w}" stroke-linejoin="round"/><path d="M100 70V-30L170 60Z" fill="${F("#ffe6a8")}" stroke="${k}" stroke-width="${w}" stroke-linejoin="round"/>
+  <circle cx="60" cy="48" r="20" fill="${F("#d9693b")}" stroke="${k}" stroke-width="${w}"/><path d="M44 34L40 20L54 30M76 34L80 20L66 30" fill="${F("#d9693b")}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 50Q60 58 70 50" stroke="${k}" stroke-width="2.5" fill="none"/><circle cx="53" cy="44" r="2.5" fill="${k}"/><circle cx="67" cy="44" r="2.5" fill="${k}"/>
+  <circle cx="132" cy="44" r="18" fill="${F("#ffd9b8")}" stroke="${k}" stroke-width="${w}"/><path d="M114 40Q132 14 150 40" fill="${F("#6b4a3a")}" stroke="${k}" stroke-width="2.5"/><path d="M126 50Q132 55 138 50" stroke="${k}" stroke-width="2.5" fill="none"/></g></svg>`}
+
+/* ---------- page list ---------- */
+function coloringPage(){const c=S.coloring;if(c.src==="ai"&&c.ai)return{kind:"coloring",title:c.ai.title,fact:c.ai.fact,svg:c.ai.svg};
+  const sc=VECTOR_SCENES[c.src]||VECTOR_SCENES.space;return{kind:"coloring",title:sc.title,fact:sc.fact,svg:sc.svg}}
+function storyData(){return S.story.data||SAMPLE}
+function storyPages(){const d=storyData(),fb=nightSvg(S.story.art==="line");const sv=x=>d.sample?fb:x;
+  const out=[{kind:"cover",title:fill(d.title),svg:sv(d.cover&&d.cover.svg),pending:!d.sample&&!(d.cover&&(d.cover.svg||d.cover.failed))}];
+  d.pages.forEach((p,i)=>out.push({kind:"story",text:fill(p.text),svg:sv(p.svg),pending:!d.sample&&!p.svg&&!p.failed,last:i===d.pages.length-1,reflection:fill(d.reflection),title:fill(d.title)}));return out}
+function pagesFor(m){return m==="coloring"?[coloringPage()]:m==="tracing"?[{kind:"tracing"}]:storyPages()}
+function currentPages(){const ps=S.bundle?["coloring","tracing","story"].flatMap(pagesFor):pagesFor(S.mode);ps.forEach((p,i)=>{p.i=i;p.n=ps.length});return ps}
+
+/* ---------- drawing ---------- */
+function wrap(ctx,text,maxW){const out=[];String(text).split("\n").forEach(par=>{let line="";par.split(/\s+/).filter(Boolean).forEach(w=>{const t=line?line+" "+w:w;if(line&&ctx.measureText(t).width>maxW){out.push(line);line=w}else line=t});out.push(line)});return out}
+function starPath(ctx,x,y,r){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath()}
+function moonPath(ctx,x,y,r){ctx.beginPath();ctx.arc(x,y,r,Math.PI*.35,Math.PI*1.65,false);ctx.arc(x+r*.45,y-r*.05,r*.78,Math.PI*1.5,Math.PI*.5,true);ctx.closePath()}
+function perim(x,y,w,h,step){const pts=[],nx=Math.max(2,Math.round(w/step)),ny=Math.max(2,Math.round(h/step));
+  for(let i=0;i<nx;i++)pts.push([x+w*i/nx,y]);for(let i=0;i<ny;i++)pts.push([x+w,y+h*i/ny]);for(let i=0;i<nx;i++)pts.push([x+w-w*i/nx,y+h]);for(let i=0;i<ny;i++)pts.push([x,y+h-h*i/ny]);return pts}
+function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+
+function drawPage(ctx,p,d){const I=v=>v*d,W=I(8.5),H=I(11),m=I(.55),ink="#1f2433",grey="#6b7280";
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.lineJoin="round";ctx.lineCap="round";ctx.setLineDash([]);
+  /* border */
+  const b=I(.3),bw=W-2*b,bh=H-2*b;ctx.strokeStyle=ink;
+  if(S.border==="classic"){ctx.lineWidth=I(.028);rrect(ctx,b,b,bw,bh,I(.16));ctx.stroke();ctx.lineWidth=I(.01);rrect(ctx,b+I(.07),b+I(.07),bw-I(.14),bh-I(.14),I(.11));ctx.stroke()}
+  if(S.border==="dots"){ctx.lineWidth=I(.014);perim(b,b,bw,bh,I(.27)).forEach(([x,y],i)=>{ctx.beginPath();ctx.arc(x,y,I(i%2?.045:.075),0,7);ctx.stroke()})}
+  if(S.border==="stars"){ctx.lineWidth=I(.013);perim(b,b,bw,bh,I(.42)).forEach(([x,y],i)=>{i%3===1?moonPath(ctx,x,y,I(.075)):i%3===2?(ctx.beginPath(),ctx.arc(x,y,I(.03),0,7)):starPath(ctx,x,y,I(.1));ctx.stroke()})}
+  /* header */
+  const badge=p.kind==="coloring"?"COLORING PAGE"+(S.name?"  ·  MADE FOR "+S.name.toUpperCase():""):p.kind==="tracing"?"TRACING PRACTICE":"BEDTIME STORY";
+  ctx.fillStyle=grey;ctx.font=`800 ${I(.11)}px Nunito,sans-serif`;ctx.textAlign="left";ctx.textBaseline="alphabetic";if("letterSpacing" in ctx)ctx.letterSpacing=I(.02)+"px";
+  ctx.fillText(badge,m,m+I(.16));if("letterSpacing" in ctx)ctx.letterSpacing="0px";
+  const htitle=p.kind==="story"?p.title:p.kind==="coloring"?p.title:p.kind==="cover"?"Made for "+(S.name||"you"):(S.name?S.name+"'s practice page":"Practice page");
+  ctx.fillStyle="#111827";let fs=.3;ctx.font=`600 ${I(fs)}px Fredoka,sans-serif`;while(ctx.measureText(htitle).width>I(5.3)&&fs>.18){fs-=.01;ctx.font=`600 ${I(fs)}px Fredoka,sans-serif`}
+  ctx.fillText(htitle,m,m+I(.52));
+  ctx.textAlign="right";ctx.fillStyle=grey;ctx.font=`700 ${I(.12)}px Nunito,sans-serif`;ctx.fillText("Date:",W-m-I(1.05),m+I(.2));
+  ctx.strokeStyle="#9aa1ad";ctx.lineWidth=I(.01);ctx.beginPath();ctx.moveTo(W-m-I(1),m+I(.21));ctx.lineTo(W-m,m+I(.21));ctx.stroke();
+  ctx.font=`800 ${I(.11)}px Nunito,sans-serif`;ctx.fillStyle="#9aa1ad";ctx.fillText(ageText(),W-m,m+I(.5));
+  ctx.strokeStyle="#111827";ctx.lineWidth=I(.022);ctx.beginPath();ctx.moveTo(m,m+I(.66));ctx.lineTo(W-m,m+I(.66));ctx.stroke();
+  /* footer */
+  const fy=H-m-I(.3);ctx.strokeStyle="#cbd0d8";ctx.lineWidth=I(.01);ctx.beginPath();ctx.moveTo(m,fy);ctx.lineTo(W-m,fy);ctx.stroke();
+  const foot=p.kind==="coloring"?"Color it your way!":p.kind==="tracing"?"Start at the dot. Go slow and steady.":p.kind==="cover"?"Starring "+(S.story.data?.character||S.story.character):"Page "+p.storyNo;
+  ctx.textAlign="left";ctx.fillStyle=grey;ctx.font=`700 ${I(.11)}px Nunito,sans-serif`;ctx.fillText(foot,m,fy+I(.2));
+  ctx.textAlign="right";ctx.fillStyle="#a3a9b4";ctx.font=`800 ${I(.095)}px Nunito,sans-serif`;ctx.fillText("LITTLESPARK STUDIO",W-m,fy+I(.2));
+  const top=m+I(.85),bot=fy-I(.15),bx=m,bW=W-2*m;
+  if(p.kind==="coloring")drawColoring(ctx,p,I,bx,top,bW,bot);
+  else if(p.kind==="tracing")drawTracing(ctx,I,bx,top,bW,bot);
+  else drawStory(ctx,p,I,bx,top,bW,bot)}
+
+function art(ctx,svg,x,y,w,h,aspect,I,pending,frame){const im=imgNow(svg);if(im&&im.naturalWidth&&im.naturalHeight)aspect=im.naturalWidth/im.naturalHeight;let dw=w,dh=w/aspect;if(dh>h){dh=h;dw=h*aspect}const dx=x+(w-dw)/2,dy=y+(h-dh)/2;
+  if(im){ctx.save();if(frame){rrect(ctx,dx,dy,dw,dh,I(.12));ctx.clip()}ctx.drawImage(im,dx,dy,dw,dh);ctx.restore();
+    if(frame){ctx.strokeStyle="#1f2433";ctx.lineWidth=I(.018);rrect(ctx,dx,dy,dw,dh,I(.12));ctx.stroke()}}
+  else{ctx.fillStyle="#f3f4f7";rrect(ctx,dx,dy,dw,dh,I(.12));ctx.fill();ctx.strokeStyle="#c9ced8";ctx.setLineDash([I(.06),I(.05)]);ctx.lineWidth=I(.015);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#8a90a0";ctx.textAlign="center";ctx.font=`700 ${I(.17)}px Nunito,sans-serif`;ctx.fillText(pending?"Drawing the picture…":"Picture unavailable",dx+dw/2,dy+dh/2)}}
+
+function drawColoring(ctx,p,I,x,top,w,bot){const capH=S.coloring.showFact&&p.fact?I(.7):0;
+  art(ctx,p.svg,x,top,w,bot-top-capH,600/680,I,false,false);
+  if(capH){const cy=bot-capH+I(.12);ctx.font=`700 ${I(.15)}px Nunito,sans-serif`;const lines=wrap(ctx,p.fact,w-I(.5)).slice(0,2);
+    ctx.strokeStyle="#9aa1ad";ctx.setLineDash([I(.05),I(.04)]);ctx.lineWidth=I(.012);rrect(ctx,x,cy,w,capH-I(.12),I(.12));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#374151";ctx.textAlign="center";const lh=I(.21),y0=cy+(capH-I(.12))/2-(lines.length-1)*lh/2+I(.05);lines.forEach((l,i)=>ctx.fillText(l,x+w/2,y0+i*lh))}}
+
+function drawTracing(ctx,I,x,top,w,bot){const T=S.tracing,rh=I(T.size==="large"?1.3:T.size==="medium"?1.0:.78),gap=I(.16);
+  const badgeH=T.badge?I(1.15):0,avail=bot-top-badgeH,n=Math.max(1,Math.floor((avail+gap)/(rh+gap)));
+  const lines=T.lines.split("\n").map(s=>s.replace(/\s+$/,"")).filter((s,i,a)=>s||i<a.length-1).slice(0,n);while(lines.length<n)lines.push("");
+  ctx.font=`100px "Patrick Hand",cursive`;const mH=ctx.measureText("H"),ratio=(mH.actualBoundingBoxAscent||72)/100;
+  lines.forEach((txt,i)=>{const y=top+i*(rh+gap),tY=y+rh*.12,mY=y+rh*.5,bY=y+rh*.88;
+    ctx.lineWidth=I(.012);ctx.strokeStyle="#94a3b8";ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x,tY);ctx.lineTo(x+w,tY);ctx.stroke();
+    ctx.strokeStyle="#cbd5e1";ctx.setLineDash([I(.06),I(.05)]);ctx.beginPath();ctx.moveTo(x,mY);ctx.lineTo(x+w,mY);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle="#f08b8b";ctx.lineWidth=I(.016);ctx.beginPath();ctx.moveTo(x,bY);ctx.lineTo(x+w,bY);ctx.stroke();
+    if(!txt.trim())return;
+    let show=txt;if(T.style==="hybrid"){show=txt.trim().split(/\s{2,}/)[0]}
+    const size=(bY-tY)/ratio;ctx.font=`${size}px "Patrick Hand",cursive`;if("letterSpacing" in ctx)ctx.letterSpacing=(size*.06)+"px";
+    const tx=x+I(.32),tw=ctx.measureText(show).width,maxW=w-I(.42),sx=tw>maxW?maxW/tw:1;
+    ctx.fillStyle="#3bb273";ctx.beginPath();ctx.arc(x+I(.13),bY-I(.06),I(.045),0,7);ctx.fill();
+    ctx.save();ctx.translate(tx,bY);ctx.scale(sx,1);ctx.textAlign="left";ctx.textBaseline="alphabetic";
+    if(T.style==="shaded"){ctx.fillStyle="#d3d8df";ctx.fillText(show,0,0)}
+    else{ctx.strokeStyle=T.style==="hybrid"?"#4b5563":"#7b8494";ctx.lineWidth=I(.011);ctx.setLineDash([I(.03),I(.026)]);ctx.strokeText(show,0,0);ctx.setLineDash([])}
+    ctx.restore();if("letterSpacing" in ctx)ctx.letterSpacing="0px"});
+  if(T.badge){const cy=bot-I(.55),cx=x+w-I(.65);ctx.strokeStyle="#1f2433";ctx.lineWidth=I(.022);starPath(ctx,cx,cy,I(.5));ctx.stroke();
+    ctx.fillStyle="#374151";ctx.textAlign="right";ctx.font=`600 ${I(.24)}px Fredoka,sans-serif`;ctx.fillText("I did it! Color the star.",cx-I(.7),cy+I(.08))}}
+
+function drawStory(ctx,p,I,x,top,w,bot){
+  if(p.kind==="cover"){ctx.textAlign="center";ctx.fillStyle="#111827";let fs=.5;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;let L=wrap(ctx,p.title,w-I(.3));
+    while(L.length>2&&fs>.32){fs-=.03;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;L=wrap(ctx,p.title,w-I(.3))}
+    L.forEach((l,i)=>ctx.fillText(l,x+w/2,top+I(fs+.1)+i*I(fs*1.12)));const ay=top+I(fs+.1)+L.length*I(fs*1.12);
+    art(ctx,p.svg,x,ay,w,bot-ay-I(.75),800/560,I,p.pending,true);
+    ctx.fillStyle="#4b5563";ctx.font=`600 ${I(.2)}px Quicksand,sans-serif`;ctx.fillText("A bedtime story for "+(S.name||"you"),x+w/2,bot-I(.25));return}
+  const artH=(bot-top)*.5;art(ctx,p.svg,x,top,w,artH,800/560,I,p.pending,true);
+  let ty=top+artH+I(.35),ref=p.last&&p.reflection?I(.9):0,fs=.21,lines,lh;
+  do{ctx.font=`600 ${I(fs)}px Quicksand,sans-serif`;lines=wrap(ctx,p.text,w-I(.2));lh=I(fs*1.6);fs-=.01}while(lines.length*lh>bot-ty-ref-I(.1)&&fs>.13);
+  ctx.fillStyle="#1f2433";ctx.textAlign="left";lines.forEach((l,i)=>ctx.fillText(l,x+I(.1),ty+I(.15)+i*lh));
+  if(ref){const ry=bot-ref;ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,ref,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.17)}px Fredoka,sans-serif`;
+    ctx.fillText("Before you sleep",x+I(.22),ry+I(.32));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.16)}px Quicksand,sans-serif`;wrap(ctx,p.reflection,w-I(.44)).slice(0,1).forEach(l=>ctx.fillText(l,x+I(.22),ry+I(.62)))}}
+
+/* ---------- render ---------- */
+const strip=$("strip");let seq=0,timer=0;const DPI=Math.round(100*Math.min(2,window.devicePixelRatio||1));
+const fontsReady=Promise.all(['600 20px Fredoka','700 20px Fredoka','20px "Patrick Hand"','600 20px Quicksand','800 20px Nunito','700 20px Nunito'].map(f=>document.fonts.load(f))).catch(()=>{});
+function numberStory(ps){let k=0;ps.forEach(p=>{if(p.kind==="story")p.storyNo=++k})}
+function render(){clearTimeout(timer);timer=setTimeout(doRender,60)}
+async function doRender(){const my=++seq,ps=currentPages();numberStory(ps);await fontsReady;await Promise.all(ps.map(p=>getImg(p.svg)));if(my!==seq)return;
+  while(strip.children.length<ps.length){const f=document.createElement("figure");f.className="sheet";const c=document.createElement("canvas");c.width=8.5*DPI;c.height=11*DPI;f.append(c);strip.append(f)}
+  while(strip.children.length>ps.length)strip.lastChild.remove();
+  ps.forEach((p,i)=>{const c=strip.children[i].firstChild;c.setAttribute("aria-label","Page "+(i+1)+": "+(p.title||p.kind));drawPage(c.getContext("2d"),p,DPI)});
+  $("nav").hidden=ps.length<2;$("stageTitle").textContent=S.bundle?"Activity pack":S.mode==="coloring"?"Coloring page":S.mode==="tracing"?"Tracing sheet":"Bedtime story";$("hint").textContent=(S.bundle||S.mode==="story")&&!S.story.data?"Sample story shown. Press Write and illustrate to make your own.":"US Letter, 8.5 × 11 in. What you see is exactly what prints.";updCount()}
+function idx(){return Math.round(strip.scrollLeft/(strip.clientWidth+24))}
+function updCount(){$("count").textContent=(Math.min(idx(),strip.children.length-1)+1)+" of "+strip.children.length}
+function go(k){const n=strip.children.length,i=Math.max(0,Math.min(n-1,idx()+k));strip.children[i]?.scrollIntoView({behavior:"smooth",block:"nearest",inline:"center"})}
+strip.addEventListener("scroll",()=>requestAnimationFrame(updCount),{passive:true});
+$("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);
+strip.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){e.preventDefault();go(-1)}if(e.key==="ArrowRight"){e.preventDefault();go(1)}});
+
+/* ---------- AI ---------- */
+const fail=e=>status(e&&e.code==="cancelled"?"Stopped.":errCopy(e),e&&e.code==="cancelled"?"":"err");
+async function genColoring(){if(busyFlag)return;const subj=$("cPrompt").value.trim();if(!subj){status("Describe a picture first.","err");return}
+  setBusy(true);ctl=new AbortController();status("Drawing your coloring page. This takes 10 to 30 seconds.","busy",true);
+  try{const r=await api("coloring",{prompt:subj,age:S.age},ctl.signal);if(!(await getImg(r.image)))throw{message:"The picture didn't load. Please try again."};
+    S.coloring.ai={title:r.title,fact:r.fact,svg:r.image};S.coloring.src="ai";syncScenes();status("Done! Your page is ready to print.");render()}
+  catch(e){fail(e)}finally{setBusy(false)}}
+
+async function genWords(){if(busyFlag)return;const topic=$("tTopic").value.trim();if(!topic){status("Type a topic first, like dinosaurs.","err");return}
+  setBusy(true);ctl=new AbortController();status("Finding words…","busy",true);
+  try{const {words}=await api("words",{topic,age:S.age},ctl.signal);
+    S.tracing.lines=words.map(w=>Array(w.length<=4?3:w.length<=6?2:1).fill(w).join("     ")).join("\n");$("tLines").value=S.tracing.lines;status("Words added.");render()}
+  catch(e){fail(e)}finally{setBusy(false)}}
+
+async function genStory(){if(busyFlag)return;const ch=$("sChar").value.trim(),th=$("sTheme").value.trim();
+  setBusy(true);ctl=new AbortController();const sig=ctl.signal;status("Writing the story…","busy",true);
+  try{const r=await api("story",{name:S.name,age:S.age,character:ch,theme:th},sig);
+    const d={title:r.title,look:r.look,character:r.character,reflection:r.reflection,cover:{scene:r.cover_scene,svg:null},pages:r.pages.map(p=>({text:p.text,scene:p.scene,svg:null}))};
+    S.story.data=d;render();go(-99);
+    const total=d.pages.length+1;let done=0;const tick=()=>{if(!sig.aborted)status(`Painting pictures: ${done} of ${total}`,"busy",true)};tick();
+    const paint=async(j,ref)=>{try{const {image}=await api("illustration",{scene:j.scene,look:d.look,style:S.story.art,ref},sig);if(await getImg(image)&&S.story.data===d)j.svg=image}
+      catch(e){if(e&&e.code==="cancelled")throw e;j.err=errCopy(e)}finally{j.failed=!j.svg;done++;tick();if(S.story.data===d)render()}};
+    await paint(d.cover,null);
+    const queue=d.pages.slice();const worker=async()=>{while(queue.length&&!sig.aborted)await paint(queue.shift(),d.cover.svg)};
+    await Promise.all([worker(),worker()]);
+    const miss=[d.cover,...d.pages].filter(j=>!j.svg);
+    if(sig.aborted)status("Stopped. The words are kept.");else status(miss.length?`Story ready, but ${miss.length} picture${miss.length>1?"s":""} didn't come out. ${miss[0].err||""}`:"Story ready to print.",miss.length?"err":"")}
+  catch(e){if(e&&e.code==="cancelled"&&S.story.data)status("Stopped. The words are kept.");else fail(e)}finally{[S.story.data?.cover,...(S.story.data?.pages||[])].forEach(j=>{if(j&&!j.svg)j.failed=true});setBusy(false);render()}}
+
+/* ---------- PDF ---------- */
+$("pdfBtn").onclick=async()=>{const btn=$("pdfBtn"),lab=$("pdfLabel");if(!window.jspdf){status("The PDF maker didn't load. Reload the page.","err");return}
+  btn.disabled=true;lab.textContent="Making PDF…";
+  try{const ps=currentPages();numberStory(ps);await fontsReady;await Promise.all(ps.map(p=>getImg(p.svg)));
+    const doc=new window.jspdf.jsPDF({unit:"in",format:"letter",orientation:"portrait"}),c=document.createElement("canvas"),D=200;c.width=8.5*D;c.height=11*D;const ctx=c.getContext("2d");
+    ps.forEach((p,i)=>{if(i)doc.addPage();drawPage(ctx,p,D);doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",0,0,8.5,11)});
+    const base=S.bundle?"activity-pack":S.mode==="story"?fill(storyData().title):S.mode==="coloring"?coloringPage().title:"tracing-sheet";
+    const fname=((S.name?S.name+"-":"")+base).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+".pdf";
+    doc.save(fname);status("PDF saved: "+fname)}
+  catch(e){console.error(e);status("Couldn't make the PDF. Try again.","err")}
+  finally{btn.disabled=false;lab.textContent="Download PDF"}};
+
+/* ---------- controls ---------- */
+function syncScenes(){$("aiPick").hidden=!S.coloring.ai;$("scenes").querySelectorAll(".pick").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===S.coloring.src)))}
+$("scenes").innerHTML=Object.keys(VECTOR_SCENES).map(k=>`<button class="pick" type="button" data-k="${k}">${NAMES[k]||k}</button>`).join("")+`<button class="pick" type="button" data-k="ai" id="aiPick" hidden>My drawing</button>`;
+$("scenes").onclick=e=>{const b=e.target.closest(".pick");if(!b)return;S.coloring.src=b.dataset.k;syncScenes();render()};
+function setMode(m){S.mode=m;document.body.dataset.mode=m;document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.m===m)));
+  document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==m);strip.scrollLeft=0;render()}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>setMode(t.dataset.m));
+function segSync(id,v){$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===v)))}
+$("age").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.age=b.dataset.v;segSync("age",S.age);render()};
+$("sArt").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.story.art=b.dataset.v;segSync("sArt",S.story.art);render()};
+const bind=(id,set,ev="input")=>$(id).addEventListener(ev,e=>{set(e.target.type==="checkbox"?e.target.checked:e.target.value);render()});
+bind("name",v=>{const old=S.name;S.name=v.trim();if(S.tracing.lines.startsWith(nameLines(old))){S.tracing.lines=S.tracing.lines.replace(nameLines(old),nameLines(S.name));$("tLines").value=S.tracing.lines}});
+bind("border",v=>S.border=v,"change");bind("cFact",v=>S.coloring.showFact=v,"change");bind("tLines",v=>S.tracing.lines=v);bind("tSize",v=>S.tracing.size=v,"change");
+bind("tStyle",v=>S.tracing.style=v,"change");bind("tBadge",v=>S.tracing.badge=v,"change");bind("bundle",v=>{S.bundle=v;strip.scrollLeft=0},"change");
+$("cPrompt").oninput=e=>S.coloring.prompt=e.target.value;$("sChar").oninput=e=>S.story.character=e.target.value;$("sTheme").oninput=e=>S.story.theme=e.target.value;$("tTopic").oninput=e=>S.tracing.topic=e.target.value;
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cPrompt").value=S.coloring.prompt=b.dataset.c});
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const[c,t]=b.dataset.s.split("|");$("sChar").value=S.story.character=c;$("sTheme").value=S.story.theme=t});
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const t=b.dataset.t,up="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const rows=t==="name"?nameLines(S.name)+"\n"+nameLines(S.name):t==="upper"?[up.slice(0,7),up.slice(7,14),up.slice(14,21),up.slice(21)].map(r=>r.join("  ")).join("\n"):
+    t==="lower"?[up.slice(0,7),up.slice(7,14),up.slice(14,21),up.slice(21)].map(r=>r.join("  ").toLowerCase()).join("\n"):["1  2  3  4  5","6  7  8  9  10","11  12  13  14  15","16  17  18  19  20"].join("\n");
+  S.tracing.lines=rows;$("tLines").value=rows;render()});
+$("cGo").onclick=genColoring;$("tGo").onclick=genWords;$("sGo").onclick=genStory;
+$("tTopic").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();genWords()}});
+
+function start(){
+  $("name").value=S.name;$("border").value=S.border;$("cPrompt").value=S.coloring.prompt;$("cFact").checked=S.coloring.showFact;$("tLines").value=S.tracing.lines;$("tTopic").value=S.tracing.topic||"";
+  $("tSize").value=S.tracing.size;$("tStyle").value=S.tracing.style;$("tBadge").checked=S.tracing.badge;$("sChar").value=S.story.character;$("sTheme").value=S.story.theme;$("bundle").checked=S.bundle;
+  segSync("age",S.age);segSync("sArt",S.story.art);
+    syncScenes();setMode(S.mode)}
+start({});
+}
+</script>

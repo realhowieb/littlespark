@@ -1,0 +1,12 @@
+{
+  "name": "littlespark-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Printable coloring pages, tracing sheets and illustrated bedtime stories, made with Gemini and saved as PDF.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.js"
+  },
+  "engines": { "node": ">=20" }
+}
