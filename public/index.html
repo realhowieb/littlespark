@@ -662,12 +662,14 @@ function drawStory(ctx,p,I,x,top,w,bot){
     L.forEach((l,i)=>ctx.fillText(l,x+w/2,top+I(fs+.1)+i*I(fs*1.12)));const ay=top+I(fs+.1)+L.length*I(fs*1.12);
     art(ctx,p.svg,x,ay,w,bot-ay-I(.75),800/560,I,p.pending,true);
     ctx.fillStyle="#4b5563";ctx.font=`600 ${I(.2)}px Quicksand,sans-serif`;ctx.fillText("A bedtime story for "+(S.name||"you"),x+w/2,bot-I(.25));return}
-  const artH=(bot-top)*.5;art(ctx,p.svg,x,top,w,artH,800/560,I,p.pending,true);
-  let ty=top+artH+I(.35),ref=p.last&&p.reflection?I(.9):0,fs=.21,lines,lh;
-  do{ctx.font=`600 ${I(fs)}px Quicksand,sans-serif`;lines=wrap(ctx,p.text,w-I(.2));lh=I(fs*1.6);fs-=.01}while(lines.length*lh>bot-ty-ref-I(.1)&&fs>.13);
-  ctx.fillStyle="#1f2433";ctx.textAlign="left";lines.forEach((l,i)=>ctx.fillText(l,x+I(.1),ty+I(.15)+i*lh));
-  if(ref){const ry=bot-ref;ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,ref,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.17)}px Fredoka,sans-serif`;
-    ctx.fillText("Before you sleep",x+I(.22),ry+I(.32));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.16)}px Quicksand,sans-serif`;wrap(ctx,p.reflection,w-I(.44)).slice(0,1).forEach(l=>ctx.fillText(l,x+I(.22),ry+I(.62)))}}
+  const im=imgNow(p.svg),asp=im&&im.naturalHeight?im.naturalWidth/im.naturalHeight:800/560,artH=Math.min((bot-top)*.55,w/asp);
+  art(ctx,p.svg,x,top,w,artH,asp,I,p.pending,true);
+  let rl=[],ref=0;if(p.last&&p.reflection){ctx.font=`600 ${I(.17)}px Quicksand,sans-serif`;rl=wrap(ctx,p.reflection,w-I(.44)).slice(0,3);ref=I(.62)+rl.length*I(.27)}
+  let ty=top+artH+I(.35),fs={"3-4":.3,"5-6":.27,"7-8":.23}[S.age]||.25,lines,lh;
+  do{ctx.font=`600 ${I(fs)}px Quicksand,sans-serif`;lines=wrap(ctx,p.text,w-I(.2));lh=I(fs*1.55);fs-=.01}while(lines.length*lh>bot-ty-ref-I(.15)&&fs>.14);
+  ctx.fillStyle="#1f2433";ctx.textAlign="left";lines.forEach((l,i)=>ctx.fillText(l,x+I(.1),ty+lh*.7+i*lh));
+  if(ref){const ry=bot-ref;ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,ref,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.18)}px Fredoka,sans-serif`;
+    ctx.fillText("Before you sleep",x+I(.22),ry+I(.36));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.17)}px Quicksand,sans-serif`;rl.forEach((l,i)=>ctx.fillText(l,x+I(.22),ry+I(.7)+i*I(.27)))}}
 
 /* ---------- render ---------- */
 const strip=$("strip");let seq=0,timer=0;const DPI=Math.round(100*Math.min(2,window.devicePixelRatio||1));
