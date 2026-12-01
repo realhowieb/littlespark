@@ -1,9 +1,10 @@
 // Starts a fake Gemini API and the app, then checks every /api route. No real key needed.
 const http = require("node:http"), { spawn } = require("node:child_process"), path = require("node:path");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+let lastText = "";
 const fake = http.createServer((req, res) => {
   let b = ""; req.on("data", c => b += c); req.on("end", () => {
-    const body = JSON.parse(b), text = body.contents[0].parts[0].text;
+    const body = JSON.parse(b), text = body.contents[0].parts[0].text; lastText = text;
     if (req.headers["x-goog-api-key"] !== "test-key") { res.writeHead(403); return res.end("{}"); }
     let parts;
     if (body.generationConfig?.responseModalities) parts = [{ inlineData: { mimeType: "image/png", data: PNG } }];
@@ -22,6 +23,10 @@ const fake = http.createServer((req, res) => {
     let [s, j] = await post("coloring", { prompt: "astronaut cat", age: "3-4" }); ok(s === 200 && j.image.startsWith("data:image/png;base64,") && j.title === "Space Cat", "coloring returns image + title");
     [s, j] = await post("coloring", { prompt: "" }); ok(s === 400 && /Describe/.test(j.error), "empty prompt is rejected");
     [s, j] = await post("story", { name: "Sade", age: "3-4", character: "a cat", theme: "moon" }); ok(s === 200 && j.pages.length === 2 && j.character === "a cat", "story returns pages");
+    [s, j] = await post("story", { name: "Ada", age: "7-8", character: "a fox", theme: "woods", childLook: "red braids, freckles", pronoun: "she" });
+    ok(s === 200 && /she\/her/.test(lastText) && /red braids, freckles/.test(lastText) && /exactly 6 pages/.test(lastText) && /70 to 100 words/.test(lastText), "story uses look, pronouns and age-group guide");
+    ok(/red braids/.test(j.look), "character look keeps the child's description");
+    [s, j] = await post("story", { name: "Bo", age: "3-4" }); ok(/use the name Bo instead/.test(lastText) && /refrain/.test(lastText) && /exactly 4 pages/.test(lastText), "toddler stories avoid pronouns and use a refrain");
     [s, j] = await post("illustration", { scene: "a", look: "x", style: "line", ref: "data:image/png;base64," + PNG }); ok(s === 200 && j.image, "illustration with reference image");
     [s, j] = await post("words", { topic: "pets", age: "5-6" }); ok(s === 200 && j.words.join() === "cat,sun,bxb", "words are cleaned");
     for (let i = 0; i < 3; i++) [s, j] = await post("illustration", { scene: "a" }); ok(s === 429, "per-hour picture limit kicks in");

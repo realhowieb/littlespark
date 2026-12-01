@@ -88,6 +88,16 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
 .sheet{flex:0 0 100%;scroll-snap-align:center;display:flex;justify-content:center;margin:0}
 .sheet canvas{display:block;width:min(100%,calc((100svh - 230px)*.7727));min-width:min(100%,300px);height:auto;aspect-ratio:8.5/11;background:#fff;border-radius:4px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 14px 30px -14px rgba(16,35,63,.45)}
 @media(max-width:899px){.sheet canvas{width:100%}}
+.shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.book{position:relative}
+.book .open{display:flex;flex-direction:column;gap:6px;width:100%;border:2px solid var(--line);border-radius:12px;background:var(--field);padding:8px;cursor:pointer;text-align:left;color:var(--ink);font:700 14px/1.3 Nunito,sans-serif}
+.book .open:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.book[aria-current=true] .open{border-color:var(--mode);background:color-mix(in srgb,var(--mode) 10%,var(--field))}
+.book img,.book .ph{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#c9d3f0}
+.book small{color:var(--soft);font-weight:700;font-size:13px}
+.del{position:absolute;top:14px;right:14px;border:0;border-radius:999px;background:rgba(20,23,38,.78);color:#fff;font:800 13px Nunito,sans-serif;padding:5px 10px;cursor:pointer}
+.del[data-armed]{background:var(--red)}
+.empty{grid-column:1/-1;font-size:14px;color:var(--soft);margin:0}
 .hint{font-size:13px;color:var(--soft);font-weight:700;margin:0;text-align:center}
 </style>
 </head>
@@ -117,7 +127,11 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
       <div class="f" style="display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:14px">Age
         <div class="seg" id="age"><button type="button" data-v="3-4">3–4</button><button type="button" data-v="5-6">5–6</button><button type="button" data-v="7-8">7–8</button></div>
       </div>
-      <label class="f">Page border<select id="border"><option value="stars">Stars and moons</option><option value="dots">Polka dots</option><option value="classic">Simple frame</option><option value="none">No border</option></select></label>
+      <label class="f">Looks like (optional)<input type="text" id="look" maxlength="120" autocomplete="off" placeholder="curly black hair, brown skin, purple pajamas"></label>
+      <div class="row2">
+        <label class="f">Pronouns<select id="pron"><option value="">Just use their name</option><option value="she">she / her</option><option value="he">he / him</option><option value="they">they / them</option></select></label>
+        <label class="f">Page border<select id="border"><option value="stars">Stars and moons</option><option value="dots">Polka dots</option><option value="classic">Simple frame</option><option value="none">No border</option></select></label>
+      </div>
     </div>
 
     <div class="card" data-panel="coloring">
@@ -165,6 +179,12 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
         <div class="seg" id="sArt" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-v="color">Soft colors</button><button type="button" data-v="line">Color them in</button></div>
       </div>
       <button class="btn go" type="button" id="sGo">Write and illustrate</button>
+    </div>
+
+    <div class="card" data-panel="story" hidden>
+      <h2 id="shelfTitle">Bookshelf</h2>
+      <p class="note">Every story you make is saved here on this device, so you can read it or print it again later.</p>
+      <div class="shelf" id="shelf"></div>
     </div>
 
     <div class="status" id="status" aria-live="polite"></div>
@@ -534,6 +554,7 @@ const S={mode:"coloring",name:"Leo",age:"5-6",border:"stars",bundle:false,
   story:{character:"Barnaby the sleepy little red panda",theme:"Sailing a glowing paper boat down the Starlight River to help the Moon tuck in the clouds",art:"color",data:null}};
 S.tracing.lines=nameLines("Leo")+"\nA  B  C  D  E  F  G\nH  I  J  K  L  M  N\nO  P  Q  R  S  T  U\nV  W  X  Y  Z";
 
+S.look="";S.pronoun="";
 const SAMPLE={title:"{N} and the Starlight River",look:"",sample:true,
   pages:[
   "As twilight painted the ceiling lavender, {N} climbed aboard a glowing paper boat tied up beside the pillow dock. At the front sat Barnaby, a sleepy little red panda in a captain's cap woven from moonbeams.",
@@ -582,9 +603,9 @@ function nightSvg(line){const k="#2b2d42",F=c=>line?"#fff":c,w=line?4:3;
 function coloringPage(){const c=S.coloring;if(c.src==="ai"&&c.ai)return{kind:"coloring",title:c.ai.title,fact:c.ai.fact,svg:c.ai.svg};
   const sc=VECTOR_SCENES[c.src]||VECTOR_SCENES.space;return{kind:"coloring",title:sc.title,fact:sc.fact,svg:sc.svg}}
 function storyData(){return S.story.data||SAMPLE}
-function storyPages(){const d=storyData(),fb=nightSvg(S.story.art==="line");const sv=x=>d.sample?fb:x;
-  const out=[{kind:"cover",title:fill(d.title),svg:sv(d.cover&&d.cover.svg),pending:!d.sample&&!(d.cover&&(d.cover.svg||d.cover.failed))}];
-  d.pages.forEach((p,i)=>out.push({kind:"story",text:fill(p.text),svg:sv(p.svg),pending:!d.sample&&!p.svg&&!p.failed,last:i===d.pages.length-1,reflection:fill(d.reflection),title:fill(d.title)}));return out}
+function storyPages(){const d=storyData(),fb=nightSvg(S.story.art==="line");const sv=x=>d.sample?fb:x,who=d.sample?null:{name:d.name??S.name,age:d.age??S.age};
+  const out=[{kind:"cover",title:fill(d.title),svg:sv(d.cover&&d.cover.svg),pending:!d.sample&&!(d.cover&&(d.cover.svg||d.cover.failed)),who}];
+  d.pages.forEach((p,i)=>out.push({kind:"story",text:fill(p.text),svg:sv(p.svg),pending:!d.sample&&!p.svg&&!p.failed,last:i===d.pages.length-1,reflection:fill(d.reflection),title:fill(d.title),who}));return out}
 function pagesFor(m){return m==="coloring"?[coloringPage()]:m==="tracing"?[{kind:"tracing"}]:storyPages()}
 function currentPages(){const ps=S.bundle?["coloring","tracing","story"].flatMap(pagesFor):pagesFor(S.mode);ps.forEach((p,i)=>{p.i=i;p.n=ps.length});return ps}
 
@@ -596,7 +617,8 @@ function perim(x,y,w,h,step){const pts=[],nx=Math.max(2,Math.round(w/step)),ny=M
   for(let i=0;i<nx;i++)pts.push([x+w*i/nx,y]);for(let i=0;i<ny;i++)pts.push([x+w,y+h*i/ny]);for(let i=0;i<nx;i++)pts.push([x+w-w*i/nx,y+h]);for(let i=0;i<ny;i++)pts.push([x,y+h-h*i/ny]);return pts}
 function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
 
-function drawPage(ctx,p,d){const I=v=>v*d,W=I(8.5),H=I(11),m=I(.55),ink="#1f2433",grey="#6b7280";
+function drawPage(ctx,p,d){if(!p.who)return drawSheet(ctx,p,d);const n=S.name,a=S.age;S.name=p.who.name;S.age=p.who.age;try{drawSheet(ctx,p,d)}finally{S.name=n;S.age=a}}
+function drawSheet(ctx,p,d){const I=v=>v*d,W=I(8.5),H=I(11),m=I(.55),ink="#1f2433",grey="#6b7280";
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.lineJoin="round";ctx.lineCap="round";ctx.setLineDash([]);
   /* border */
   const b=I(.3),bw=W-2*b,bh=H-2*b;ctx.strokeStyle=ink;
@@ -656,20 +678,25 @@ function drawTracing(ctx,I,x,top,w,bot){const T=S.tracing,rh=I(T.size==="large"?
   if(T.badge){const cy=bot-I(.55),cx=x+w-I(.65);ctx.strokeStyle="#1f2433";ctx.lineWidth=I(.022);starPath(ctx,cx,cy,I(.5));ctx.stroke();
     ctx.fillStyle="#374151";ctx.textAlign="right";ctx.font=`600 ${I(.24)}px Fredoka,sans-serif`;ctx.fillText("I did it! Color the star.",cx-I(.7),cy+I(.08))}}
 
-function drawStory(ctx,p,I,x,top,w,bot){
-  if(p.kind==="cover"){ctx.textAlign="center";ctx.fillStyle="#111827";let fs=.5;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;let L=wrap(ctx,p.title,w-I(.3));
-    while(L.length>2&&fs>.32){fs-=.03;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;L=wrap(ctx,p.title,w-I(.3))}
-    L.forEach((l,i)=>ctx.fillText(l,x+w/2,top+I(fs+.1)+i*I(fs*1.12)));const ay=top+I(fs+.1)+L.length*I(fs*1.12);
-    art(ctx,p.svg,x,ay,w,bot-ay-I(.75),800/560,I,p.pending,true);
-    ctx.fillStyle="#4b5563";ctx.font=`600 ${I(.2)}px Quicksand,sans-serif`;ctx.fillText("A bedtime story for "+(S.name||"you"),x+w/2,bot-I(.25));return}
-  const im=imgNow(p.svg),asp=im&&im.naturalHeight?im.naturalWidth/im.naturalHeight:800/560,artH=Math.min((bot-top)*.55,w/asp);
+function drawStory(ctx,p,I,x,top,w,bot){const bodyH=bot-top,im=imgNow(p.svg),asp=im&&im.naturalHeight?im.naturalWidth/im.naturalHeight:4/3;
+  if(p.kind==="cover"){ctx.textAlign="center";let fs=.56;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;let L=wrap(ctx,p.title,w-I(.3));
+    while(L.length>2&&fs>.34){fs-=.02;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;L=wrap(ctx,p.title,w-I(.3))}
+    const tH=L.length*I(fs*1.12),subH=I(.3),gap=I(.4),artH=Math.min(w/asp,bodyH-tH-subH-2*gap),block=tH+gap+artH+gap+subH,y0=top+Math.max(0,(bodyH-block)/2);
+    ctx.fillStyle="#111827";L.forEach((l,i)=>ctx.fillText(l,x+w/2,y0+I(fs*.92)+i*I(fs*1.12)));
+    art(ctx,p.svg,x,y0+tH+gap,w,artH,asp,I,p.pending,true);
+    ctx.textAlign="center";ctx.fillStyle="#4b5563";ctx.font=`600 ${I(.22)}px Quicksand,sans-serif`;ctx.fillText("A bedtime story for "+(S.name||"you"),x+w/2,y0+block-I(.06));return}
+  /* reflection box (last page) */
+  let rl=[],ref=0;if(p.last&&p.reflection){ctx.font=`600 ${I(.18)}px Quicksand,sans-serif`;rl=wrap(ctx,p.reflection,w-I(.44)).slice(0,3);ref=I(.66)+rl.length*I(.28)+I(.25)}
+  /* largest text size (per age) that still leaves a good-sized picture */
+  const gap=I(.32),artMax=w/asp,maxFs={"3-4":.36,"5-6":.31,"7-8":.27}[S.age]||.28;let fs=maxFs,lines,lh,tH,artH;
+  for(;;){ctx.font=`600 ${I(fs)}px Quicksand,sans-serif`;lines=wrap(ctx,p.text,w-I(.2));lh=I(fs*1.5);tH=lines.length*lh;
+    artH=Math.min(artMax,bodyH-gap-tH-ref);if(artH>=Math.min(artMax,bodyH*.5)||fs<=.15)break;fs-=.01}
+  artH=Math.max(artH,bodyH*.3);
+  const spare=Math.max(0,bodyH-artH-gap-tH-ref),ty=top+artH+gap+spare/2;
   art(ctx,p.svg,x,top,w,artH,asp,I,p.pending,true);
-  let rl=[],ref=0;if(p.last&&p.reflection){ctx.font=`600 ${I(.17)}px Quicksand,sans-serif`;rl=wrap(ctx,p.reflection,w-I(.44)).slice(0,3);ref=I(.62)+rl.length*I(.27)}
-  let ty=top+artH+I(.35),fs={"3-4":.3,"5-6":.27,"7-8":.23}[S.age]||.25,lines,lh;
-  do{ctx.font=`600 ${I(fs)}px Quicksand,sans-serif`;lines=wrap(ctx,p.text,w-I(.2));lh=I(fs*1.55);fs-=.01}while(lines.length*lh>bot-ty-ref-I(.15)&&fs>.14);
-  ctx.fillStyle="#1f2433";ctx.textAlign="left";lines.forEach((l,i)=>ctx.fillText(l,x+I(.1),ty+lh*.7+i*lh));
-  if(ref){const ry=bot-ref;ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,ref,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.18)}px Fredoka,sans-serif`;
-    ctx.fillText("Before you sleep",x+I(.22),ry+I(.36));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.17)}px Quicksand,sans-serif`;rl.forEach((l,i)=>ctx.fillText(l,x+I(.22),ry+I(.7)+i*I(.27)))}}
+  ctx.fillStyle="#1f2433";ctx.textAlign="left";lines.forEach((l,i)=>ctx.fillText(l,x+I(.1),ty+lh*.72+i*lh));
+  if(ref){const ry=bot-ref+I(.25),rh=ref-I(.25);ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,rh,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.19)}px Fredoka,sans-serif`;
+    ctx.fillText("Before you sleep",x+I(.22),ry+I(.38));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.18)}px Quicksand,sans-serif`;rl.forEach((l,i)=>ctx.fillText(l,x+I(.22),ry+I(.72)+i*I(.28)))}}
 
 /* ---------- render ---------- */
 const strip=$("strip");let seq=0,timer=0;const DPI=Math.round(100*Math.min(2,window.devicePixelRatio||1));
@@ -704,9 +731,9 @@ async function genWords(){if(busyFlag)return;const topic=$("tTopic").value.trim(
 
 async function genStory(){if(busyFlag)return;const ch=$("sChar").value.trim(),th=$("sTheme").value.trim();
   setBusy(true);ctl=new AbortController();const sig=ctl.signal;status("Writing the story…","busy",true);
-  try{const r=await api("story",{name:S.name,age:S.age,character:ch,theme:th},sig);
-    const d={title:r.title,look:r.look,character:r.character,reflection:r.reflection,cover:{scene:r.cover_scene,svg:null},pages:r.pages.map(p=>({text:p.text,scene:p.scene,svg:null}))};
-    S.story.data=d;render();go(-99);
+  try{const r=await api("story",{name:S.name,age:S.age,character:ch,theme:th,childLook:S.look,pronoun:S.pronoun},sig);
+    const d={id:Date.now(),created:Date.now(),name:S.name,age:S.age,art:S.story.art,title:r.title,look:r.look,character:r.character,reflection:r.reflection,cover:{scene:r.cover_scene,svg:null},pages:r.pages.map(p=>({text:p.text,scene:p.scene,svg:null}))};
+    S.story.data=d;render();go(-99);saveBook(d);
     const total=d.pages.length+1;let done=0;const tick=()=>{if(!sig.aborted)status(`Painting pictures: ${done} of ${total}`,"busy",true)};tick();
     const paint=async(j,ref)=>{try{const {image}=await api("illustration",{scene:j.scene,look:d.look,style:S.story.art,ref},sig);if(await getImg(image)&&S.story.data===d)j.svg=image}
       catch(e){if(e&&e.code==="cancelled")throw e;j.err=errCopy(e)}finally{j.failed=!j.svg;done++;tick();if(S.story.data===d)render()}};
@@ -715,7 +742,30 @@ async function genStory(){if(busyFlag)return;const ch=$("sChar").value.trim(),th
     await Promise.all([worker(),worker()]);
     const miss=[d.cover,...d.pages].filter(j=>!j.svg);
     if(sig.aborted)status("Stopped. The words are kept.");else status(miss.length?`Story ready, but ${miss.length} picture${miss.length>1?"s":""} didn't come out. ${miss[0].err||""}`:"Story ready to print.",miss.length?"err":"")}
-  catch(e){if(e&&e.code==="cancelled"&&S.story.data)status("Stopped. The words are kept.");else fail(e)}finally{[S.story.data?.cover,...(S.story.data?.pages||[])].forEach(j=>{if(j&&!j.svg)j.failed=true});setBusy(false);render()}}
+  catch(e){if(e&&e.code==="cancelled"&&S.story.data)status("Stopped. The words are kept.");else fail(e)}finally{[S.story.data?.cover,...(S.story.data?.pages||[])].forEach(j=>{if(j&&!j.svg)j.failed=true});setBusy(false);render();if(S.story.data&&S.story.data.id)saveBook(S.story.data)}}
+
+/* ---------- bookshelf (IndexedDB, this device only) ---------- */
+let dbP=null;
+function db(){return dbP||(dbP=new Promise((res,rej)=>{const r=indexedDB.open("littlespark",1);r.onupgradeneeded=()=>r.result.createObjectStore("books",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+async function store(mode,fn){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("books",mode),q=fn(t.objectStore("books"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+const clean=b=>JSON.parse(JSON.stringify(b,(k,v)=>k==="err"?undefined:v));
+async function saveBook(b){try{await store("readwrite",s=>s.put(clean(b)));showShelf()}catch(e){console.error(e);status("This story couldn't be saved to the bookshelf (the device may be out of space).","err")}}
+async function showShelf(){const el=$("shelf");let books=[];try{books=await store("readonly",s=>s.getAll())}catch(e){el.innerHTML='<p class="empty">The bookshelf isn\'t available in this browser (private windows can block it).</p>';return}
+  books.sort((a,b)=>b.created-a.created);$("shelfTitle").textContent=books.length?`Bookshelf (${books.length})`:"Bookshelf";el.textContent="";
+  if(!books.length){el.innerHTML='<p class="empty">Your stories will line up here after you make one.</p>';return}
+  const cur=S.story.data&&S.story.data.id;
+  books.forEach(b=>{const w=document.createElement("div");w.className="book";w.setAttribute("aria-current",String(b.id===cur));
+    const o=document.createElement("button");o.type="button";o.className="open";
+    const cov=b.cover&&b.cover.svg;let pic;if(cov&&cov.startsWith("data:image/")){pic=document.createElement("img");pic.src=cov;pic.alt=""}else{pic=document.createElement("span");pic.className="ph"}
+    const t=document.createElement("span");t.textContent=b.title||"Untitled story";
+    const m=document.createElement("small");m.textContent=(b.name?"For "+b.name+" · ":"")+new Date(b.created).toLocaleDateString(undefined,{month:"short",day:"numeric"});
+    o.append(pic,t,m);o.onclick=()=>openBook(b);
+    const x=document.createElement("button");x.type="button";x.className="del";x.textContent="Delete";x.setAttribute("aria-label","Delete "+(b.title||"story"));
+    x.onclick=async e=>{e.stopPropagation();if(!x.dataset.armed){x.dataset.armed="1";x.textContent="Sure?";setTimeout(()=>{delete x.dataset.armed;x.textContent="Delete"},3000);return}
+      try{await store("readwrite",s=>s.delete(b.id))}catch(_){}if(S.story.data&&S.story.data.id===b.id){S.story.data=null;render()}showShelf()};
+    w.append(o,x);el.append(w)})}
+function openBook(b){if(busyFlag)return;S.story.data=b;if(S.mode!=="story")setMode("story");else render();strip.scrollLeft=0;showShelf();status("Opened “"+(b.title||"story")+"”. Download PDF to print it again.");
+  if(window.matchMedia("(max-width:899px)").matches)$("strip").scrollIntoView({behavior:"smooth",block:"start"})}
 
 /* ---------- PDF ---------- */
 $("pdfBtn").onclick=async()=>{const btn=$("pdfBtn"),lab=$("pdfLabel");if(!window.jspdf){status("The PDF maker didn't load. Reload the page.","err");return}
@@ -724,7 +774,7 @@ $("pdfBtn").onclick=async()=>{const btn=$("pdfBtn"),lab=$("pdfLabel");if(!window
     const doc=new window.jspdf.jsPDF({unit:"in",format:"letter",orientation:"portrait"}),c=document.createElement("canvas"),D=200;c.width=8.5*D;c.height=11*D;const ctx=c.getContext("2d");
     ps.forEach((p,i)=>{if(i)doc.addPage();drawPage(ctx,p,D);doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",0,0,8.5,11)});
     const base=S.bundle?"activity-pack":S.mode==="story"?fill(storyData().title):S.mode==="coloring"?coloringPage().title:"tracing-sheet";
-    const fname=((S.name?S.name+"-":"")+base).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+".pdf";
+    const who=S.mode==="story"&&!S.bundle&&S.story.data?S.story.data.name:S.name,fname=((who?who+"-":"")+base).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+".pdf";
     doc.save(fname);status("PDF saved: "+fname)}
   catch(e){console.error(e);status("Couldn't make the PDF. Try again.","err")}
   finally{btn.disabled=false;lab.textContent="Download PDF"}};
@@ -743,6 +793,7 @@ const bind=(id,set,ev="input")=>$(id).addEventListener(ev,e=>{set(e.target.type=
 bind("name",v=>{const old=S.name;S.name=v.trim();if(S.tracing.lines.startsWith(nameLines(old))){S.tracing.lines=S.tracing.lines.replace(nameLines(old),nameLines(S.name));$("tLines").value=S.tracing.lines}});
 bind("border",v=>S.border=v,"change");bind("cFact",v=>S.coloring.showFact=v,"change");bind("tLines",v=>S.tracing.lines=v);bind("tSize",v=>S.tracing.size=v,"change");
 bind("tStyle",v=>S.tracing.style=v,"change");bind("tBadge",v=>S.tracing.badge=v,"change");bind("bundle",v=>{S.bundle=v;strip.scrollLeft=0},"change");
+$("look").oninput=e=>S.look=e.target.value.trim();$("pron").onchange=e=>S.pronoun=e.target.value;
 $("cPrompt").oninput=e=>S.coloring.prompt=e.target.value;$("sChar").oninput=e=>S.story.character=e.target.value;$("sTheme").oninput=e=>S.story.theme=e.target.value;$("tTopic").oninput=e=>S.tracing.topic=e.target.value;
 document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{$("cPrompt").value=S.coloring.prompt=b.dataset.c});
 document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const[c,t]=b.dataset.s.split("|");$("sChar").value=S.story.character=c;$("sTheme").value=S.story.theme=t});
@@ -753,11 +804,16 @@ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const t=b.datase
 $("cGo").onclick=genColoring;$("tGo").onclick=genWords;$("sGo").onclick=genStory;
 $("tTopic").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();genWords()}});
 
-function start(){
+const PREF="littlespark:prefs";
+function savePrefs(){try{localStorage.setItem(PREF,JSON.stringify({name:S.name,age:S.age,look:S.look,pronoun:S.pronoun,border:S.border}))}catch(_){}}
+function loadPrefs(){try{const p=JSON.parse(localStorage.getItem(PREF)||"null");if(p){if(typeof p.name==="string"){S.tracing.lines=S.tracing.lines.replace(nameLines(S.name),nameLines(p.name));S.name=p.name}
+  if(["3-4","5-6","7-8"].includes(p.age))S.age=p.age;if(typeof p.look==="string")S.look=p.look;if(["","she","he","they"].includes(p.pronoun))S.pronoun=p.pronoun;if(["stars","dots","classic","none"].includes(p.border))S.border=p.border}}catch(_){}}
+function start(){loadPrefs();$("look").value=S.look;$("pron").value=S.pronoun;
   $("name").value=S.name;$("border").value=S.border;$("cPrompt").value=S.coloring.prompt;$("cFact").checked=S.coloring.showFact;$("tLines").value=S.tracing.lines;$("tTopic").value=S.tracing.topic||"";
   $("tSize").value=S.tracing.size;$("tStyle").value=S.tracing.style;$("tBadge").checked=S.tracing.badge;$("sChar").value=S.story.character;$("sTheme").value=S.story.theme;$("bundle").checked=S.bundle;
   segSync("age",S.age);segSync("sArt",S.story.art);
-    syncScenes();setMode(S.mode)}
+    syncScenes();setMode(S.mode);showShelf();
+  ["name","look","pron","border"].forEach(id=>$(id).addEventListener("change",savePrefs));$("age").addEventListener("click",()=>setTimeout(savePrefs));}
 start({});
 }
 </script>

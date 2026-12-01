@@ -4,7 +4,10 @@ Printable activities for kids, made from a couple of prompts:
 
 - **Coloring pages**: describe a picture and Gemini draws bold black line art, with a matching fun fact. Five built-in scenes work with no AI at all.
 - **Tracing sheets**: name practice, A–Z, a–z, 1–20, or words about any topic, on handwriting lines (top line, dashed middle, red base line).
-- **Bedtime stories**: a 4-page story using the child's name, with a cover and a picture on every page. Pages after the cover are drawn using the cover as a reference, so the characters stay the same.
+- **Bedtime stories**: a story using the child's name, with a cover and a picture on every page. Pages after the cover are drawn using the cover as a reference, so the characters stay the same.
+  - Written differently for each age: ages 3–4 get 4 pages of very short sentences with a repeated refrain; ages 5–6 get 5 pages with a little dialogue and a simple problem to solve; ages 7–8 get 6 pages with richer words, real dialogue and a small challenge.
+  - Optional "Looks like" and pronoun choice, used in the writing and every picture. With no pronoun chosen, the story uses the child's name.
+- **Bookshelf**: every story is saved in the browser (IndexedDB) on that device, to reopen, read and download again later. The child's name, age and look are remembered too.
 
 Every page is drawn on a canvas at US Letter size (8.5 × 11 in), so the preview matches the downloaded PDF exactly.
 
@@ -17,8 +20,8 @@ Live at https://littlespark.hsfinest.com
 | Endpoint | What it does |
 | --- | --- |
 | `POST /api/coloring` | Line-art image (3:4) plus a title and fun fact |
-| `POST /api/story` | Story text as JSON: title, character look, scenes, 4 pages, reflection |
-| `POST /api/illustration` | One story picture (16:9), optionally matched to a reference image |
+| `POST /api/story` | Story text as JSON for the chosen age group: title, character look, scenes, 4–6 pages, reflection |
+| `POST /api/illustration` | One story picture (4:3, falls back to 16:9), optionally matched to a reference image |
 | `POST /api/words` | 6 easy words about a topic for tracing |
 
 ## Settings (environment variables)

@@ -18,7 +18,13 @@ const AGE_ART = {
   "5-6": "charming children's book outlines, clear medium shapes, fun details for ages 5 to 6",
   "7-8": "rich, imaginative storybook line art with fun details to color for ages 7 to 8",
 };
-const WORDS = { "3-4": "35 to 50", "5-6": "50 to 70", "7-8": "70 to 90" };
+// How each age group's stories are written. Pages = picture pages after the cover.
+const STORY = {
+  "3-4": { pages: 4, guide: `Write for a 3 to 4 year old being read to. Each page is 25 to 40 words. Use very short sentences of 4 to 8 words and only simple, everyday words a toddler knows (no word longer than 3 syllables). Use repetition: give the story a short, soothing refrain (one line) that appears on every page, word for word. Add soft sound words (swish, hush, plip) and a little gentle rhyme where it comes naturally. Keep it concrete: things the child can see, hear and touch. One simple happening per page, no plot twists, no problems to solve.` },
+  "5-6": { pages: 5, guide: `Write for a 5 to 6 year old who is starting to read. Each page is 45 to 65 words. Use short, clear sentences of 6 to 12 words, mostly one- and two-syllable words, with a few fun describing words. Include a little dialogue in quotation marks. Give the story a simple, gentle problem (something lost, someone who needs help) that the characters solve together by the last pages. A repeated phrase that returns two or three times is welcome.` },
+  "7-8": { pages: 6, guide: `Write for a 7 to 8 year old who reads on their own. Each page is 70 to 100 words. Vary sentence length and use rich, descriptive language, including two or three interesting words a child can work out from context. Use real dialogue that shows the characters' personalities, a touch of gentle humor, and a small challenge the characters overcome through kindness, courage or clever thinking. Build the story with a beginning, middle and end, then wind it down calmly.` },
+};
+const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 
 // ---------- limits (in memory; fine for one Render instance) ----------
 const perIp = new Map(); // ip -> [timestamps]
@@ -51,11 +57,13 @@ async function gemini(model, body) {
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok) return j;
+      if (r.status === 400) { const e = new Friendly("That idea couldn't be made. Try describing it a different way.", 502); e.upstream = 400; e.detail = j?.error?.message || ""; console.error(`Gemini 400: ${e.detail}`.slice(0, 300)); throw e; }
       last = `Gemini ${r.status}: ${j?.error?.message || ""}`.slice(0, 300);
       console.error(last);
       if (r.status !== 429 && r.status < 500) break;
       await new Promise(res => setTimeout(res, 1500 * (attempt + 1)));
     } catch (e) {
+      if (e instanceof Friendly) throw e;
       last = String(e); console.error("Gemini call failed:", last);
     } finally { clearTimeout(timer); }
   }
@@ -72,6 +80,14 @@ function partsOf(j) {
 }
 
 async function image(prompt, aspectRatio, ref) {
+  try { return await imageOnce(prompt, aspectRatio, ref); }
+  catch (e) {
+    // If the model rejects this shape, fall back to the wide shape the prototype used.
+    if (e.upstream === 400 && aspectRatio !== "16:9" && /aspect/i.test(e.detail || "")) return imageOnce(prompt, "16:9", ref);
+    throw e;
+  }
+}
+async function imageOnce(prompt, aspectRatio, ref) {
   const parts = [{ text: prompt }];
   if (ref) {
     const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(ref);
@@ -115,27 +131,34 @@ const routes = {
   },
 
   async story(b) {
-    const name = clip(b.name, 24) || "Sam", a = age(b.age);
+    const name = clip(b.name, 24) || "Sam", a = age(b.age), plan = STORY[a];
     const character = clip(b.character, 80) || "a gentle teddy bear";
     const theme = clip(b.theme, 240) || "a quiet adventure under the stars";
+    const childLook = clip(b.childLook, 120), pron = PRONOUNS[b.pronoun];
+    const who = (childLook ? `${name} looks like this (follow it exactly): ${childLook}. ` : "") +
+      (pron ? `Refer to ${name} with ${pron} pronouns.` : `Do not use he/she pronouns for ${name}; use the name ${name} instead.`);
     const r = await json(`Write a gentle, soothing bedtime story for a child named "${name}", age ${a}. Co-star: ${character}. The adventure: ${theme}.
-Exactly 4 pages of ${WORDS[a]} words each, calm and cozy, using the child's name, ending with ${name} drifting peacefully to sleep. Nothing scary.
-Also give: "look", one or two sentences fixing how ${name} and the co-star look (colors, clothes, size) so every picture matches, with ${name} in pajamas; "cover_scene", one sentence for the cover picture; for each page a "scene", one sentence saying who is where doing what; and "reflection", one gentle question for the child to think about before sleep.`,
+${who}
+${plan.guide}
+Make exactly ${plan.pages} pages. Calm and cozy throughout, using the child's name, ending with ${name} drifting peacefully to sleep in bed. Nothing scary, sad or mean.
+Also give: "look", one or two sentences fixing how ${name} and the co-star look (colors, clothes, size) so every picture matches, with ${name} in pajamas${childLook ? ` and keeping exactly what was said about how ${name} looks` : ""}; "cover_scene", one sentence for the cover picture; for each page a "scene", one sentence saying who is where doing what; and "reflection", one gentle question for the child to think about before sleep, worded for age ${a}.`,
       { type: "OBJECT", properties: {
           title: { type: "STRING" }, look: { type: "STRING" }, cover_scene: { type: "STRING" },
           pages: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, scene: { type: "STRING" } }, propertyOrdering: ["text", "scene"] } },
           reflection: { type: "STRING" } },
         propertyOrdering: ["title", "look", "cover_scene", "pages", "reflection"] });
     if (!Array.isArray(r.pages) || !r.pages.length) throw new Friendly("The story came back empty. Please try again.", 502);
+    let look = clip(r.look, 400) || character;
+    if (childLook && !look.toLowerCase().includes(childLook.toLowerCase().slice(0, 20))) look = `${name}: ${childLook}. ${look}`;
     return {
-      title: clip(r.title, 80) || `${name}'s Sleepy Adventure`, look: clip(r.look, 400) || character, character,
+      title: clip(r.title, 80) || `${name}'s Sleepy Adventure`, look: clip(look, 500), character,
       cover_scene: clip(r.cover_scene, 300) || clip(r.title, 80), reflection: clip(r.reflection, 200),
-      pages: r.pages.slice(0, 5).map(p => ({ text: clip(p.text, 900), scene: clip(p.scene || p.text, 300) })),
+      pages: r.pages.slice(0, 6).map(p => ({ text: clip(p.text, 900), scene: clip(p.scene || p.text, 300) })),
     };
   },
 
   async illustration(b, ip) {
-    const scene = clip(b.scene, 300), look = clip(b.look, 400);
+    const scene = clip(b.scene, 300), look = clip(b.look, 500);
     if (!scene) throw new Friendly("Missing scene.");
     const limit = takeImage(ip);
     if (limit) throw new Friendly(limit, 429);
@@ -145,7 +168,7 @@ Also give: "look", one or two sentences fixing how ${name} and the co-star look 
       : "warm, gentle pastel watercolor children's bedtime storybook illustration, cozy moonlight glow, charming classic picture-book style";
     const ref = typeof b.ref === "string" && b.ref.length < 4_500_000 ? b.ref : null;
     const prompt = `${style}. Scene: ${scene}. Characters: ${look}. ${ref ? "Keep the characters looking exactly as they do in the attached cover picture. " : ""}No text or letters anywhere in the picture.`;
-    return { image: await image(prompt, "16:9", ref) };
+    return { image: await image(prompt, "4:3", ref) };
   },
 
   async words(b) {
