@@ -25,6 +25,8 @@ Live at https://littlespark.hsfinest.com
 | `POST /api/illustration` | One story picture (4:3, falls back to 16:9), optionally matched to a reference image |
 | `POST /api/words` | 6 easy words about a topic for tracing |
 
+`GET /healthz` returns `{"ok":true}` for uptime checks.
+
 ## Settings (environment variables)
 
 | Name | Default | Notes |
