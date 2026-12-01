@@ -3,6 +3,7 @@
 Printable activities for kids, made from a couple of prompts:
 
 - **Coloring pages**: describe a picture and Gemini draws bold black line art, with a matching fun fact. Five built-in scenes work with no AI at all.
+- **Coloring book**: every page Gemini draws is added to a coloring book for that child (ready-made scenes can be added with a button). "Whole book" shows a cover with the pages in a grid followed by every page, so the PDF is the full book. Saved in the browser on that device, one book per child's name.
 - **Tracing sheets**: name practice, A–Z, a–z, 1–20, or words about any topic, on handwriting lines (top line, dashed middle, red base line).
 - **Bedtime stories**: a story using the child's name, with a cover and a picture on every page. Pages after the cover are drawn using the cover as a reference, so the characters stay the same.
   - Written differently for each age: ages 3–4 get 4 pages of very short sentences with a repeated refrain; ages 5–6 get 5 pages with a little dialogue and a simple problem to solve; ages 7–8 get 6 pages with richer words, real dialogue and a small challenge.

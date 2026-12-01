@@ -97,6 +97,11 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
 .book small{color:var(--soft);font-weight:700;font-size:13px}
 .del{position:absolute;top:14px;right:14px;border:0;border-radius:999px;background:rgba(20,23,38,.78);color:#fff;font:800 13px Nunito,sans-serif;padding:5px 10px;cursor:pointer}
 .del[data-armed]{background:var(--red)}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.thumb{position:relative}
+.thumb .open{padding:4px}
+.thumb img,.thumb .ph{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;background:#fff;border-radius:6px}
+.thumb .del{top:8px;right:8px;padding:3px 7px;font-size:12px}
 .empty{grid-column:1/-1;font-size:14px;color:var(--soft);margin:0}
 .hint{font-size:13px;color:var(--soft);font-weight:700;margin:0;text-align:center}
 </style>
@@ -147,6 +152,14 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
       <div class="or">or pick a ready-made scene</div>
       <div class="picks" id="scenes"></div>
       <label class="check"><input type="checkbox" id="cFact"> Print a fun fact at the bottom</label>
+    </div>
+
+    <div class="card" data-panel="coloring">
+      <h2 id="cbTitle">Coloring book</h2>
+      <p class="note">Every page you draw is added to this book automatically and saved on this device. Show the whole book to print it as one PDF.</p>
+      <div class="seg" id="cView" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-v="page">This page</button><button type="button" data-v="book">Whole book</button></div>
+      <div class="thumbs" id="cbThumbs"></div>
+      <button class="btn ghost" type="button" id="cbAdd">Add this page to the book</button>
     </div>
 
     <div class="card" data-panel="tracing" hidden>
@@ -554,7 +567,7 @@ const S={mode:"coloring",name:"Leo",age:"5-6",border:"stars",bundle:false,
   story:{character:"Barnaby the sleepy little red panda",theme:"Sailing a glowing paper boat down the Starlight River to help the Moon tuck in the clouds",art:"color",data:null}};
 S.tracing.lines=nameLines("Leo")+"\nA  B  C  D  E  F  G\nH  I  J  K  L  M  N\nO  P  Q  R  S  T  U\nV  W  X  Y  Z";
 
-S.look="";S.pronoun="";
+S.look="";S.pronoun="";S.coloring.view="page";let CB={pages:[]};
 const SAMPLE={title:"{N} and the Starlight River",look:"",sample:true,
   pages:[
   "As twilight painted the ceiling lavender, {N} climbed aboard a glowing paper boat tied up beside the pillow dock. At the front sat Barnaby, a sleepy little red panda in a captain's cap woven from moonbeams.",
@@ -606,8 +619,10 @@ function storyData(){return S.story.data||SAMPLE}
 function storyPages(){const d=storyData(),fb=nightSvg(S.story.art==="line");const sv=x=>d.sample?fb:x,who=d.sample?null:{name:d.name??S.name,age:d.age??S.age};
   const out=[{kind:"cover",title:fill(d.title),svg:sv(d.cover&&d.cover.svg),pending:!d.sample&&!(d.cover&&(d.cover.svg||d.cover.failed)),who}];
   d.pages.forEach((p,i)=>out.push({kind:"story",text:fill(p.text),svg:sv(p.svg),pending:!d.sample&&!p.svg&&!p.failed,last:i===d.pages.length-1,reflection:fill(d.reflection),title:fill(d.title),who}));return out}
-function pagesFor(m){return m==="coloring"?[coloringPage()]:m==="tracing"?[{kind:"tracing"}]:storyPages()}
-function currentPages(){const ps=S.bundle?["coloring","tracing","story"].flatMap(pagesFor):pagesFor(S.mode);ps.forEach((p,i)=>{p.i=i;p.n=ps.length});return ps}
+const bookName=()=>(CB.name??S.name)||"";
+function coloringBookPages(){const who={name:bookName(),age:S.age};return[{kind:"cbcover",count:CB.pages.length,thumbs:CB.pages.slice(0,6).map(x=>x.svg),who},...CB.pages.map(pg=>({kind:"coloring",title:pg.title,fact:pg.fact,svg:pg.svg,who:{name:bookName(),age:pg.age||S.age}}))]}
+function pagesFor(m,solo){return m==="coloring"?(!solo&&S.coloring.view==="book"?coloringBookPages():[coloringPage()]):m==="tracing"?[{kind:"tracing"}]:storyPages()}
+function currentPages(){const ps=S.bundle?["coloring","tracing","story"].flatMap(m=>pagesFor(m,true)):pagesFor(S.mode);ps.forEach((p,i)=>{p.i=i;p.n=ps.length});return ps}
 
 /* ---------- drawing ---------- */
 function wrap(ctx,text,maxW){const out=[];String(text).split("\n").forEach(par=>{let line="";par.split(/\s+/).filter(Boolean).forEach(w=>{const t=line?line+" "+w:w;if(line&&ctx.measureText(t).width>maxW){out.push(line);line=w}else line=t});out.push(line)});return out}
@@ -626,10 +641,10 @@ function drawSheet(ctx,p,d){const I=v=>v*d,W=I(8.5),H=I(11),m=I(.55),ink="#1f243
   if(S.border==="dots"){ctx.lineWidth=I(.014);perim(b,b,bw,bh,I(.27)).forEach(([x,y],i)=>{ctx.beginPath();ctx.arc(x,y,I(i%2?.045:.075),0,7);ctx.stroke()})}
   if(S.border==="stars"){ctx.lineWidth=I(.013);perim(b,b,bw,bh,I(.42)).forEach(([x,y],i)=>{i%3===1?moonPath(ctx,x,y,I(.075)):i%3===2?(ctx.beginPath(),ctx.arc(x,y,I(.03),0,7)):starPath(ctx,x,y,I(.1));ctx.stroke()})}
   /* header */
-  const badge=p.kind==="coloring"?"COLORING PAGE"+(S.name?"  ·  MADE FOR "+S.name.toUpperCase():""):p.kind==="tracing"?"TRACING PRACTICE":"BEDTIME STORY";
+  const badge=p.kind==="cbcover"?"COLORING BOOK":p.kind==="coloring"?"COLORING PAGE"+(S.name?"  ·  MADE FOR "+S.name.toUpperCase():""):p.kind==="tracing"?"TRACING PRACTICE":"BEDTIME STORY";
   ctx.fillStyle=grey;ctx.font=`800 ${I(.11)}px Nunito,sans-serif`;ctx.textAlign="left";ctx.textBaseline="alphabetic";if("letterSpacing" in ctx)ctx.letterSpacing=I(.02)+"px";
   ctx.fillText(badge,m,m+I(.16));if("letterSpacing" in ctx)ctx.letterSpacing="0px";
-  const htitle=p.kind==="story"?p.title:p.kind==="coloring"?p.title:p.kind==="cover"?"Made for "+(S.name||"you"):(S.name?S.name+"'s practice page":"Practice page");
+  const htitle=p.kind==="cbcover"?"Made for "+(S.name||"you"):p.kind==="story"?p.title:p.kind==="coloring"?p.title:p.kind==="cover"?"Made for "+(S.name||"you"):(S.name?S.name+"'s practice page":"Practice page");
   ctx.fillStyle="#111827";let fs=.3;ctx.font=`600 ${I(fs)}px Fredoka,sans-serif`;while(ctx.measureText(htitle).width>I(5.3)&&fs>.18){fs-=.01;ctx.font=`600 ${I(fs)}px Fredoka,sans-serif`}
   ctx.fillText(htitle,m,m+I(.52));
   ctx.textAlign="right";ctx.fillStyle=grey;ctx.font=`700 ${I(.12)}px Nunito,sans-serif`;ctx.fillText("Date:",W-m-I(1.05),m+I(.2));
@@ -638,11 +653,12 @@ function drawSheet(ctx,p,d){const I=v=>v*d,W=I(8.5),H=I(11),m=I(.55),ink="#1f243
   ctx.strokeStyle="#111827";ctx.lineWidth=I(.022);ctx.beginPath();ctx.moveTo(m,m+I(.66));ctx.lineTo(W-m,m+I(.66));ctx.stroke();
   /* footer */
   const fy=H-m-I(.3);ctx.strokeStyle="#cbd0d8";ctx.lineWidth=I(.01);ctx.beginPath();ctx.moveTo(m,fy);ctx.lineTo(W-m,fy);ctx.stroke();
-  const foot=p.kind==="coloring"?"Color it your way!":p.kind==="tracing"?"Start at the dot. Go slow and steady.":p.kind==="cover"?"Starring "+(S.story.data?.character||S.story.character):"Page "+p.storyNo;
+  const foot=p.kind==="cbcover"?(p.count===1?"1 page to color":p.count+" pages to color"):p.kind==="coloring"?"Color it your way!":p.kind==="tracing"?"Start at the dot. Go slow and steady.":p.kind==="cover"?"Starring "+(S.story.data?.character||S.story.character):"Page "+p.storyNo;
   ctx.textAlign="left";ctx.fillStyle=grey;ctx.font=`700 ${I(.11)}px Nunito,sans-serif`;ctx.fillText(foot,m,fy+I(.2));
   ctx.textAlign="right";ctx.fillStyle="#a3a9b4";ctx.font=`800 ${I(.095)}px Nunito,sans-serif`;ctx.fillText("LITTLESPARK STUDIO",W-m,fy+I(.2));
   const top=m+I(.85),bot=fy-I(.15),bx=m,bW=W-2*m;
-  if(p.kind==="coloring")drawColoring(ctx,p,I,bx,top,bW,bot);
+  if(p.kind==="cbcover")drawBookCover(ctx,p,I,bx,top,bW,bot);
+  else if(p.kind==="coloring")drawColoring(ctx,p,I,bx,top,bW,bot);
   else if(p.kind==="tracing")drawTracing(ctx,I,bx,top,bW,bot);
   else drawStory(ctx,p,I,bx,top,bW,bot)}
 
@@ -698,6 +714,13 @@ function drawStory(ctx,p,I,x,top,w,bot){const bodyH=bot-top,im=imgNow(p.svg),asp
   if(ref){const ry=bot-ref+I(.25),rh=ref-I(.25);ctx.fillStyle="#eef1ff";rrect(ctx,x,ry,w,rh,I(.14));ctx.fill();ctx.fillStyle="#2c49b0";ctx.textAlign="left";ctx.font=`600 ${I(.19)}px Fredoka,sans-serif`;
     ctx.fillText("Before you sleep",x+I(.22),ry+I(.38));ctx.fillStyle="#1f2433";ctx.font=`600 ${I(.18)}px Quicksand,sans-serif`;rl.forEach((l,i)=>ctx.fillText(l,x+I(.22),ry+I(.72)+i*I(.28)))}}
 
+function drawBookCover(ctx,p,I,x,top,w,bot){const title=S.name?S.name+"'s Coloring Book":"My Coloring Book";ctx.textAlign="center";ctx.fillStyle="#111827";
+  let fs=.62;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;let L=wrap(ctx,title,w-I(.3));while(L.length>2&&fs>.36){fs-=.02;ctx.font=`700 ${I(fs)}px Fredoka,sans-serif`;L=wrap(ctx,title,w-I(.3))}
+  L.forEach((l,i)=>ctx.fillText(l,x+w/2,top+I(.2+fs*.92)+i*I(fs*1.12)));const gy=top+I(.2)+L.length*I(fs*1.12)+I(.45),gh=bot-gy-I(.2);
+  if(!p.thumbs.length){ctx.fillStyle="#6b7280";ctx.font=`600 ${I(.22)}px Quicksand,sans-serif`;ctx.fillText("Draw a coloring page and it will appear here.",x+w/2,gy+gh/2);return}
+  const n=p.thumbs.length,cols=n<=1?1:n<=4?2:3,rows=Math.ceil(n/cols),g=I(.22),cw=(w-(cols-1)*g)/cols,ch=Math.min((gh-(rows-1)*g)/rows,cw*4/3),cw2=ch*3/4,gx=x+(w-(cols*cw2+(cols-1)*g))/2,gy2=gy+(gh-(rows*ch+(rows-1)*g))/2;
+  p.thumbs.forEach((sv,i)=>{const cx=gx+(i%cols)*(cw2+g),cy=gy2+Math.floor(i/cols)*(ch+g);ctx.fillStyle="#fff";rrect(ctx,cx,cy,cw2,ch,I(.1));ctx.fill();art(ctx,sv,cx+I(.08),cy+I(.08),cw2-I(.16),ch-I(.16),3/4,I,false,false);ctx.strokeStyle="#1f2433";ctx.lineWidth=I(.015);rrect(ctx,cx,cy,cw2,ch,I(.1));ctx.stroke()})}
+
 /* ---------- render ---------- */
 const strip=$("strip");let seq=0,timer=0;const DPI=Math.round(100*Math.min(2,window.devicePixelRatio||1));
 const fontsReady=Promise.all(['600 20px Fredoka','700 20px Fredoka','20px "Patrick Hand"','600 20px Quicksand','800 20px Nunito','700 20px Nunito'].map(f=>document.fonts.load(f))).catch(()=>{});
@@ -707,7 +730,7 @@ async function doRender(){const my=++seq,ps=currentPages();numberStory(ps);await
   while(strip.children.length<ps.length){const f=document.createElement("figure");f.className="sheet";const c=document.createElement("canvas");c.width=8.5*DPI;c.height=11*DPI;f.append(c);strip.append(f)}
   while(strip.children.length>ps.length)strip.lastChild.remove();
   ps.forEach((p,i)=>{const c=strip.children[i].firstChild;c.setAttribute("aria-label","Page "+(i+1)+": "+(p.title||p.kind));drawPage(c.getContext("2d"),p,DPI)});
-  $("nav").hidden=ps.length<2;$("stageTitle").textContent=S.bundle?"Activity pack":S.mode==="coloring"?"Coloring page":S.mode==="tracing"?"Tracing sheet":"Bedtime story";$("hint").textContent=(S.bundle||S.mode==="story")&&!S.story.data?"Sample story shown. Press Write and illustrate to make your own.":"US Letter, 8.5 × 11 in. What you see is exactly what prints.";updCount()}
+  $("nav").hidden=ps.length<2;$("stageTitle").textContent=S.bundle?"Activity pack":S.mode==="coloring"?(S.coloring.view==="book"?"Coloring book":"Coloring page"):S.mode==="tracing"?"Tracing sheet":"Bedtime story";$("hint").textContent=(S.bundle||S.mode==="story")&&!S.story.data?"Sample story shown. Press Write and illustrate to make your own.":"US Letter, 8.5 × 11 in. What you see is exactly what prints.";updCount()}
 function idx(){return Math.round(strip.scrollLeft/(strip.clientWidth+24))}
 function updCount(){$("count").textContent=(Math.min(idx(),strip.children.length-1)+1)+" of "+strip.children.length}
 function go(k){const n=strip.children.length,i=Math.max(0,Math.min(n-1,idx()+k));strip.children[i]?.scrollIntoView({behavior:"smooth",block:"nearest",inline:"center"})}
@@ -720,7 +743,7 @@ const fail=e=>status(e&&e.code==="cancelled"?"Stopped.":errCopy(e),e&&e.code==="
 async function genColoring(){if(busyFlag)return;const subj=$("cPrompt").value.trim();if(!subj){status("Describe a picture first.","err");return}
   setBusy(true);ctl=new AbortController();status("Drawing your coloring page. This takes 10 to 30 seconds.","busy",true);
   try{const r=await api("coloring",{prompt:subj,age:S.age,name:S.name,childLook:S.look},ctl.signal);if(!(await getImg(r.image)))throw{message:"The picture didn't load. Please try again."};
-    S.coloring.ai={title:r.title,fact:r.fact,svg:r.image};S.coloring.src="ai";syncScenes();status("Done! Your page is ready to print.");render()}
+    S.coloring.ai={title:r.title,fact:r.fact,svg:r.image};S.coloring.src="ai";syncScenes();await addToBook(coloringPage(),true);status(`Done! Added to ${S.name?S.name+"'s":"your"} coloring book (${CB.pages.length} page${CB.pages.length===1?"":"s"}).`);render()}
   catch(e){fail(e)}finally{setBusy(false)}}
 
 async function genWords(){if(busyFlag)return;const topic=$("tTopic").value.trim();if(!topic){status("Type a topic first, like dinosaurs.","err");return}
@@ -746,8 +769,8 @@ async function genStory(){if(busyFlag)return;const ch=$("sChar").value.trim(),th
 
 /* ---------- bookshelf (IndexedDB, this device only) ---------- */
 let dbP=null;
-function db(){return dbP||(dbP=new Promise((res,rej)=>{const r=indexedDB.open("littlespark",1);r.onupgradeneeded=()=>r.result.createObjectStore("books",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
-async function store(mode,fn){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("books",mode),q=fn(t.objectStore("books"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+function db(){return dbP||(dbP=new Promise((res,rej)=>{const r=indexedDB.open("littlespark",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("books"))d.createObjectStore("books",{keyPath:"id"});if(!d.objectStoreNames.contains("coloring"))d.createObjectStore("coloring",{keyPath:"id"})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+async function store(mode,fn,name="books"){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(name,mode),q=fn(t.objectStore(name));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const clean=b=>JSON.parse(JSON.stringify(b,(k,v)=>k==="err"?undefined:v));
 async function saveBook(b){try{await store("readwrite",s=>s.put(clean(b)));showShelf()}catch(e){console.error(e);status("This story couldn't be saved to the bookshelf (the device may be out of space).","err")}}
 async function showShelf(){const el=$("shelf");let books=[];try{books=await store("readonly",s=>s.getAll())}catch(e){el.innerHTML='<p class="empty">The bookshelf isn\'t available in this browser (private windows can block it).</p>';return}
@@ -767,22 +790,40 @@ async function showShelf(){const el=$("shelf");let books=[];try{books=await stor
 function openBook(b){if(busyFlag)return;S.story.data=b;if(S.mode!=="story")setMode("story");else render();strip.scrollLeft=0;showShelf();status("Opened “"+(b.title||"story")+"”. Download PDF to print it again.");
   if(window.matchMedia("(max-width:899px)").matches)$("strip").scrollIntoView({behavior:"smooth",block:"start"})}
 
+/* ---------- coloring book (one per child name, this device only) ---------- */
+const cbId=()=>"cb:"+(S.name||"").trim().toLowerCase();
+async function loadBook(){const id=cbId();let b=null;try{b=await store("readonly",s=>s.get(id),"coloring")}catch(_){}
+  if(id!==cbId())return;CB=b||{id,name:S.name,pages:[]};showBook();if(S.mode==="coloring"&&S.coloring.view==="book")render()}
+async function saveColoringBook(){CB.name=S.name;CB.updated=Date.now();try{await store("readwrite",s=>s.put(clean(CB)),"coloring")}catch(e){console.error(e);status("This page couldn't be saved to the coloring book (the device may be out of space).","err")}}
+async function addToBook(pg,quiet){if(!pg||!pg.svg)return;if(CB.pages.some(x=>x.svg===pg.svg)){if(!quiet)status("That page is already in the book.");return}
+  CB.pages.push({id:Date.now(),title:pg.title,fact:pg.fact||"",svg:pg.svg,age:S.age,created:Date.now()});await saveColoringBook();showBook();if(!quiet)status(`Added. The book has ${CB.pages.length} page${CB.pages.length===1?"":"s"}.`);if(S.coloring.view==="book")render()}
+function showBook(){const el=$("cbThumbs"),n=CB.pages.length;$("cbTitle").textContent=(S.name?S.name+"'s coloring book":"Coloring book")+(n?` (${n})`:"");el.textContent="";
+  const cur=coloringPage();$("cbAdd").hidden=!cur.svg||CB.pages.some(x=>x.svg===cur.svg);
+  if(!n){el.innerHTML='<p class="empty">Pages you draw will collect here.</p>';return}
+  CB.pages.forEach((pg,i)=>{const w=document.createElement("div");w.className="book thumb";const o=document.createElement("button");o.type="button";o.className="open";o.title=pg.title||"Page "+(i+1);
+    let pic;if(String(pg.svg).startsWith("data:image/")){pic=document.createElement("img");pic.src=pg.svg;pic.alt=pg.title||""}else{pic=document.createElement("span");pic.className="ph";getImg(pg.svg).then(im=>{if(im){const c=document.createElement("img");c.src=im.src;c.alt="";pic.replaceWith(c)}})}
+    o.append(pic);o.onclick=()=>{S.coloring.ai={title:pg.title,fact:pg.fact,svg:pg.svg};S.coloring.src="ai";S.coloring.view="page";segSync("cView","page");syncScenes();render()};
+    const x=document.createElement("button");x.type="button";x.className="del";x.textContent="×";x.setAttribute("aria-label","Remove "+(pg.title||"page")+" from the book");
+    x.onclick=async e=>{e.stopPropagation();if(!x.dataset.armed){x.dataset.armed="1";x.textContent="Remove?";setTimeout(()=>{delete x.dataset.armed;x.textContent="×"},3000);return}
+      CB.pages=CB.pages.filter(q=>q.id!==pg.id);await saveColoringBook();showBook();render()};
+    w.append(o,x);el.append(w)})}
+
 /* ---------- PDF ---------- */
 $("pdfBtn").onclick=async()=>{const btn=$("pdfBtn"),lab=$("pdfLabel");if(!window.jspdf){status("The PDF maker didn't load. Reload the page.","err");return}
   btn.disabled=true;lab.textContent="Making PDF…";
   try{const ps=currentPages();numberStory(ps);await fontsReady;await Promise.all(ps.map(p=>getImg(p.svg)));
     const doc=new window.jspdf.jsPDF({unit:"in",format:"letter",orientation:"portrait"}),c=document.createElement("canvas"),D=200;c.width=8.5*D;c.height=11*D;const ctx=c.getContext("2d");
     ps.forEach((p,i)=>{if(i)doc.addPage();drawPage(ctx,p,D);doc.addImage(c.toDataURL("image/jpeg",.92),"JPEG",0,0,8.5,11)});
-    const base=S.bundle?"activity-pack":S.mode==="story"?fill(storyData().title):S.mode==="coloring"?coloringPage().title:"tracing-sheet";
+    const base=S.bundle?"activity-pack":S.mode==="story"?fill(storyData().title):S.mode==="coloring"?(S.coloring.view==="book"?"coloring-book":coloringPage().title):"tracing-sheet";
     const who=S.mode==="story"&&!S.bundle&&S.story.data?S.story.data.name:S.name,fname=((who?who+"-":"")+base).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)+".pdf";
     doc.save(fname);status("PDF saved: "+fname)}
   catch(e){console.error(e);status("Couldn't make the PDF. Try again.","err")}
   finally{btn.disabled=false;lab.textContent="Download PDF"}};
 
 /* ---------- controls ---------- */
-function syncScenes(){$("aiPick").hidden=!S.coloring.ai;$("scenes").querySelectorAll(".pick").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===S.coloring.src)))}
+function syncScenes(){$("aiPick").hidden=!S.coloring.ai;if($("cbAdd")){const cur=coloringPage();$("cbAdd").hidden=!cur.svg||CB.pages.some(x=>x.svg===cur.svg)}$("scenes").querySelectorAll(".pick").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===S.coloring.src)))}
 $("scenes").innerHTML=Object.keys(VECTOR_SCENES).map(k=>`<button class="pick" type="button" data-k="${k}">${NAMES[k]||k}</button>`).join("")+`<button class="pick" type="button" data-k="ai" id="aiPick" hidden>My drawing</button>`;
-$("scenes").onclick=e=>{const b=e.target.closest(".pick");if(!b)return;S.coloring.src=b.dataset.k;syncScenes();render()};
+$("scenes").onclick=e=>{const b=e.target.closest(".pick");if(!b)return;S.coloring.src=b.dataset.k;S.coloring.view="page";segSync("cView","page");syncScenes();render()};
 function setMode(m){S.mode=m;document.body.dataset.mode=m;document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.m===m)));
   document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==m);strip.scrollLeft=0;render()}
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>setMode(t.dataset.m));
@@ -801,7 +842,10 @@ document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const t=b.datase
   const rows=t==="name"?nameLines(S.name)+"\n"+nameLines(S.name):t==="upper"?[up.slice(0,7),up.slice(7,14),up.slice(14,21),up.slice(21)].map(r=>r.join("  ")).join("\n"):
     t==="lower"?[up.slice(0,7),up.slice(7,14),up.slice(14,21),up.slice(21)].map(r=>r.join("  ").toLowerCase()).join("\n"):["1  2  3  4  5","6  7  8  9  10","11  12  13  14  15","16  17  18  19  20"].join("\n");
   S.tracing.lines=rows;$("tLines").value=rows;render()});
-$("cGo").onclick=genColoring;$("tGo").onclick=genWords;$("sGo").onclick=genStory;
+$("cGo").onclick=genColoring;
+$("cbAdd").onclick=()=>addToBook(coloringPage());
+$("cView").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.coloring.view=b.dataset.v;segSync("cView",S.coloring.view);strip.scrollLeft=0;render()};
+let nameTimer=0;$("name").addEventListener("input",()=>{clearTimeout(nameTimer);nameTimer=setTimeout(loadBook,400)});$("tGo").onclick=genWords;$("sGo").onclick=genStory;
 $("tTopic").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();genWords()}});
 
 const PREF="littlespark:prefs";
@@ -812,7 +856,7 @@ function start(){loadPrefs();$("look").value=S.look;$("pron").value=S.pronoun;
   $("name").value=S.name;$("border").value=S.border;$("cPrompt").value=S.coloring.prompt;$("cFact").checked=S.coloring.showFact;$("tLines").value=S.tracing.lines;$("tTopic").value=S.tracing.topic||"";
   $("tSize").value=S.tracing.size;$("tStyle").value=S.tracing.style;$("tBadge").checked=S.tracing.badge;$("sChar").value=S.story.character;$("sTheme").value=S.story.theme;$("bundle").checked=S.bundle;
   segSync("age",S.age);segSync("sArt",S.story.art);
-    syncScenes();setMode(S.mode);showShelf();
+    segSync("cView",S.coloring.view);syncScenes();setMode(S.mode);showShelf();loadBook();
   ["name","look","pron","border"].forEach(id=>$(id).addEventListener("change",savePrefs));$("age").addEventListener("click",()=>setTimeout(savePrefs));}
 start({});
 }
