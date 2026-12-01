@@ -1,10 +1,10 @@
 // Starts a fake Gemini API and the app, then checks every /api route. No real key needed.
 const http = require("node:http"), { spawn } = require("node:child_process"), path = require("node:path");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-let lastText = "";
+let lastText = "", lastImageText = "";
 const fake = http.createServer((req, res) => {
   let b = ""; req.on("data", c => b += c); req.on("end", () => {
-    const body = JSON.parse(b), text = body.contents[0].parts[0].text; lastText = text;
+    const body = JSON.parse(b), text = body.contents[0].parts[0].text; lastText = text; if (body.generationConfig?.responseModalities) lastImageText = text;
     if (req.headers["x-goog-api-key"] !== "test-key") { res.writeHead(403); return res.end("{}"); }
     let parts;
     if (body.generationConfig?.responseModalities) parts = [{ inlineData: { mimeType: "image/png", data: PNG } }];
@@ -21,6 +21,10 @@ const fake = http.createServer((req, res) => {
   try {
     const home = await fetch("http://127.0.0.1:3999/"); ok(home.status === 200 && (await home.text()).includes("LittleSpark"), "serves the page");
     let [s, j] = await post("coloring", { prompt: "astronaut cat", age: "3-4" }); ok(s === 200 && j.image.startsWith("data:image/png;base64,") && j.title === "Space Cat", "coloring returns image + title");
+    await post("coloring", { prompt: "a puppy fire truck with Sade", age: "3-4", name: "Sade", childLook: "two hair puffs" });
+    ok(/Sade is a child who looks like this[^.]*: two hair puffs/.test(lastImageText), "coloring uses the child's look when named");
+    await post("coloring", { prompt: "a dinosaur", age: "3-4", name: "Sade", childLook: "two hair puffs" });
+    ok(!/hair puffs/.test(lastImageText), "coloring leaves the look out when the child isn't in the picture");
     [s, j] = await post("coloring", { prompt: "" }); ok(s === 400 && /Describe/.test(j.error), "empty prompt is rejected");
     [s, j] = await post("story", { name: "Sade", age: "3-4", character: "a cat", theme: "moon" }); ok(s === 200 && j.pages.length === 2 && j.character === "a cat", "story returns pages");
     [s, j] = await post("story", { name: "Ada", age: "7-8", character: "a fox", theme: "woods", childLook: "red braids, freckles", pronoun: "she" });

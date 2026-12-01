@@ -120,10 +120,13 @@ const routes = {
   async coloring(b, ip) {
     const subject = clip(b.prompt, 240);
     if (!subject) throw new Friendly("Describe a picture first.");
-    const a = age(b.age), limit = takeImage(ip);
+    const a = age(b.age), name = clip(b.name, 24), childLook = clip(b.childLook, 120);
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const who = name && childLook && new RegExp(`\\b${esc}\\b`, "i").test(subject) ? ` ${name} is a child who looks like this (draw it clearly in the line art): ${childLook}.` : "";
+    const limit = takeImage(ip);
     if (limit) throw new Friendly(limit, 429);
     const [img, info] = await Promise.all([
-      image(`Children's printable coloring book page illustration of: ${subject}. Pure solid white background, crisp bold black ink outlines only, zero shading, zero gray tones, zero color fill, clean closed line art, ${AGE_ART[a]}, one big friendly main subject, centered composition, no text, no border frame.`, "3:4"),
+      image(`Children's printable coloring book page illustration of: ${subject}.${who} Pure solid white background, crisp bold black ink outlines only, zero shading, zero gray tones, zero color fill, clean closed line art, ${AGE_ART[a]}, one big friendly main subject, centered composition, no text, no border frame.`, "3:4"),
       json(`For a children's coloring page of "${subject}" (ages ${a}), give a short fun title (at most 5 words) and one true, kid-friendly fun fact related to it, starting with "Fun fact:", under 22 words.`,
         { type: "OBJECT", properties: { title: { type: "STRING" }, fact: { type: "STRING" } }, propertyOrdering: ["title", "fact"] }).catch(() => ({})),
     ]);

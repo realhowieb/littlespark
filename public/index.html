@@ -719,7 +719,7 @@ strip.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"){e.preventDefault();
 const fail=e=>status(e&&e.code==="cancelled"?"Stopped.":errCopy(e),e&&e.code==="cancelled"?"":"err");
 async function genColoring(){if(busyFlag)return;const subj=$("cPrompt").value.trim();if(!subj){status("Describe a picture first.","err");return}
   setBusy(true);ctl=new AbortController();status("Drawing your coloring page. This takes 10 to 30 seconds.","busy",true);
-  try{const r=await api("coloring",{prompt:subj,age:S.age},ctl.signal);if(!(await getImg(r.image)))throw{message:"The picture didn't load. Please try again."};
+  try{const r=await api("coloring",{prompt:subj,age:S.age,name:S.name,childLook:S.look},ctl.signal);if(!(await getImg(r.image)))throw{message:"The picture didn't load. Please try again."};
     S.coloring.ai={title:r.title,fact:r.fact,svg:r.image};S.coloring.src="ai";syncScenes();status("Done! Your page is ready to print.");render()}
   catch(e){fail(e)}finally{setBusy(false)}}
 
