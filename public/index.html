@@ -582,8 +582,11 @@ const ageText=()=>"Ages "+S.age.replace("-","–");
 const fill=t=>String(t||"").replaceAll("{N}",S.name||"you");
 function nameLines(n){n=(n||"Name").trim()||"Name";const k=n.length<=4?3:n.length<=7?2:1;const r=Array(k).fill(n).join("     ");return r+"\n"+r}
 let ctl=null, busyFlag=false;
-async function api(name,body,signal){let r;try{r=await fetch("/api/"+name,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal})}
-  catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};throw{message:"Couldn't reach the studio. Check your connection and try again."}}
+async function api(name,body,signal){let r;const tc=new AbortController(),tm=setTimeout(()=>tc.abort(),name==="words"?40e3:150e3);
+  const stop=()=>tc.abort();if(signal){if(signal.aborted)throw{code:"cancelled"};signal.addEventListener("abort",stop,{once:true})}
+  try{r=await fetch("/api/"+name,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:tc.signal})}
+  catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(tc.signal.aborted)throw{message:"That took too long. Please press the button to try again."};throw{message:"Couldn't reach the studio. Check your connection and try again."}}
+  finally{clearTimeout(tm);if(signal)signal.removeEventListener("abort",stop)}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw{message:j.error||"Something went wrong. Please try again."};return j}
 
 function status(msg,kind,showStop){const el=$("status");el.textContent="";el.dataset.kind=kind||"";if(!msg)return;

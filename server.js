@@ -47,7 +47,7 @@ async function gemini(model, body) {
   if (!KEY) throw new Friendly("The studio isn't set up yet (missing Gemini key).", 503);
   let last;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 120e3);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90e3), t0 = Date.now();
     try {
       const r = await fetch(API + encodeURIComponent(model) + ":generateContent", {
         method: "POST",
@@ -64,7 +64,8 @@ async function gemini(model, body) {
       await new Promise(res => setTimeout(res, 1500 * (attempt + 1)));
     } catch (e) {
       if (e instanceof Friendly) throw e;
-      last = String(e); console.error("Gemini call failed:", last);
+      last = String(e); console.error(`Gemini call failed after ${Math.round((Date.now() - t0) / 1000)}s:`, last);
+      if (e.name === "AbortError") throw new Friendly("Drawing took too long this time. Please try again.", 504);
     } finally { clearTimeout(timer); }
   }
   throw new Friendly("The picture maker is busy right now. Please try again.", 502);
@@ -214,7 +215,12 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "POST") {
       if (!String(req.headers["content-type"] || "").includes("application/json")) throw new Friendly("Bad request.", 415);
       const body = await readBody(req, m[1] === "illustration" ? 6_000_000 : 20_000);
-      return send(res, 200, await routes[m[1]](body, ip));
+      const t0 = Date.now();
+      try {
+        const out = await routes[m[1]](body, ip);
+        console.log(`${m[1]} ok in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+        return send(res, 200, out);
+      } catch (e) { console.log(`${m[1]} failed in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${e.message}`); throw e; }
     }
     send(res, 404, { error: "Not found" });
   } catch (e) {
