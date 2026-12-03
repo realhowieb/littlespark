@@ -18,3 +18,20 @@ services:
         value: "25"
       - key: DAILY_IMAGE_LIMIT
         value: "300"
+      # Sign in with HS Finest (optional). Leave these unset and the studio works signed out only.
+      - key: HSF_ACCOUNTS_SUPABASE_URL
+        value: https://ykjuwzuzrjhletateheu.supabase.co
+      - key: HSF_ACCOUNTS_ANON_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: HSF_OAUTH_CLIENT_ID
+        sync: false
+      - key: HSF_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: HSF_OAUTH_REDIRECT_URI
+        value: https://studio.littlespark.hsfinest.com/api/auth/hsf/callback
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ACCOUNT_DAILY_IMAGES
+        value: "60"

@@ -104,6 +104,13 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
 .thumb .del{top:8px;right:8px;padding:3px 7px;font-size:12px}
 .empty{grid-column:1/-1;font-size:14px;color:var(--soft);margin:0}
 .hint{font-size:13px;color:var(--soft);font-weight:700;margin:0;text-align:center}
+.topR{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}
+.acct{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700}
+.acct[hidden]{display:none}
+.acct .who{text-align:right;line-height:1.3;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct .who small{display:block;font-size:12px;opacity:.85}
+.acct .btn{background:transparent;color:inherit;border:2px solid currentColor;padding:8px 14px;min-height:40px;font-size:14px;text-decoration:none}
+.acct .btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -112,10 +119,13 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
     <svg viewBox="0 0 52 52" aria-hidden="true"><rect x="3" y="9" width="34" height="40" rx="4" fill="#fff" stroke="#1d1a2f" stroke-width="2.5"/><path d="M10 20h20M10 27h20M10 34h13" stroke="#1d1a2f" stroke-width="2.5" stroke-linecap="round"/><g transform="rotate(35 40 20)"><rect x="34" y="2" width="10" height="34" rx="2" fill="#e2412f" stroke="#1d1a2f" stroke-width="2.5"/><path d="M34 36l5 9 5-9z" fill="#ffcf3f" stroke="#1d1a2f" stroke-width="2.5" stroke-linejoin="round"/></g></svg>
     <div><h1>LittleSpark Studio</h1><p class="sub">Coloring pages, tracing sheets and bedtime stories, ready to print</p></div>
   </div>
+  <div class="topR">
+  <div class="acct" id="acct" hidden></div>
   <button class="btn pdf" id="pdfBtn" type="button">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
     <span id="pdfLabel">Download PDF</span>
   </button>
+  </div>
 </header>
 
 <main>
@@ -196,7 +206,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
 
     <div class="card" data-panel="story" hidden>
       <h2 id="shelfTitle">Bookshelf</h2>
-      <p class="note">Every story you make is saved here on this device, so you can read it or print it again later.</p>
+      <p class="note" id="shelfNote">Every story you make is saved here on this device, so you can read it or print it again later.</p>
       <div class="shelf" id="shelf"></div>
     </div>
 
@@ -587,7 +597,7 @@ async function api(name,body,signal){let r;const tc=new AbortController(),tm=set
   try{r=await fetch("/api/"+name,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:tc.signal})}
   catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(tc.signal.aborted)throw{message:"That took too long. Please press the button to try again."};throw{message:"Couldn't reach the studio. Check your connection and try again."}}
   finally{clearTimeout(tm);if(signal)signal.removeEventListener("abort",stop)}
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw{message:j.error||"Something went wrong. Please try again."};return j}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw{message:j.error||"Something went wrong. Please try again."};if(j.pictures&&ME.signedIn){ME.pictures=j.pictures;showAcct()}return j}
 
 function status(msg,kind,showStop){const el=$("status");el.textContent="";el.dataset.kind=kind||"";if(!msg)return;
   if(kind==="busy"){const d=document.createElement("span");d.className="dot";el.append(d)}
@@ -597,9 +607,9 @@ function setBusy(on){busyFlag=on;["cGo","tGo","sGo"].forEach(id=>$(id).disabled=
 const errCopy=e=>(e&&e.message)||"Something went wrong. Please try again.";
 
 /* ---------- SVG -> image cache ---------- */
-const imgs=new Map();
+const imgs=new Map(),ACCT_IMG=/^\/api\/me\/img\/[a-f0-9]{64}\.(png|jpg|webp)$/,isPic=s=>String(s||"").startsWith("data:image/")||ACCT_IMG.test(String(s||""));
 function getImg(svg){if(!svg)return Promise.resolve(null);if(imgs.has(svg))return imgs.get(svg).p;
-  let s=svg.trim(),url;if(s.startsWith("data:image/"))url=s;else{if(!/xmlns=/.test(s.slice(0,300)))s=s.replace(/<svg/i,'<svg xmlns="http://www.w3.org/2000/svg"');url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)}
+  let s=svg.trim(),url;if(s.startsWith("data:image/")||ACCT_IMG.test(s))url=s;else{if(!/xmlns=/.test(s.slice(0,300)))s=s.replace(/<svg/i,'<svg xmlns="http://www.w3.org/2000/svg"');url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s)}
   const rec={v:null};rec.p=new Promise(res=>{const im=new Image();im.onload=()=>{rec.v=im;res(im)};im.onerror=()=>res(null);im.src=url});
   imgs.set(svg,rec);return rec.p}
 const imgNow=svg=>svg&&imgs.get(svg)?imgs.get(svg).v:null;
@@ -770,41 +780,56 @@ async function genStory(){if(busyFlag)return;const ch=$("sChar").value.trim(),th
     if(sig.aborted)status("Stopped. The words are kept.");else status(miss.length?`Story ready, but ${miss.length} picture${miss.length>1?"s":""} didn't come out. ${miss[0].err||""}`:"Story ready to print.",miss.length?"err":"")}
   catch(e){if(e&&e.code==="cancelled"&&S.story.data)status("Stopped. The words are kept.");else fail(e)}finally{[S.story.data?.cover,...(S.story.data?.pages||[])].forEach(j=>{if(j&&!j.svg)j.failed=true});setBusy(false);render();if(S.story.data&&S.story.data.id)saveBook(S.story.data)}}
 
-/* ---------- bookshelf (IndexedDB, this device only) ---------- */
+/* ---------- saving: HS Finest account when signed in, otherwise this device (IndexedDB) ---------- */
 let dbP=null;
 function db(){return dbP||(dbP=new Promise((res,rej)=>{const r=indexedDB.open("littlespark",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("books"))d.createObjectStore("books",{keyPath:"id"});if(!d.objectStoreNames.contains("coloring"))d.createObjectStore("coloring",{keyPath:"id"})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
 async function store(mode,fn,name="books"){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(name,mode),q=fn(t.objectStore(name));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const clean=b=>JSON.parse(JSON.stringify(b,(k,v)=>k==="err"?undefined:v));
-async function saveBook(b){try{await store("readwrite",s=>s.put(clean(b)));showShelf()}catch(e){console.error(e);status("This story couldn't be saved to the bookshelf (the device may be out of space).","err")}}
-async function showShelf(){const el=$("shelf");let books=[];try{books=await store("readonly",s=>s.getAll())}catch(e){el.innerHTML='<p class="empty">The bookshelf isn\'t available in this browser (private windows can block it).</p>';return}
+const os=kind=>kind==="book"?"books":"coloring";
+const local={list:k=>store("readonly",s=>s.getAll(),os(k)),get:(k,id)=>store("readonly",s=>s.get(id),os(k)),
+  put:(k,item)=>store("readwrite",s=>s.put(clean(item)),os(k)).then(()=>item),del:(k,id)=>store("readwrite",s=>s.delete(id),os(k))};
+async function acctApi(path,opt={}){let r;try{r=await fetch(path,{credentials:"same-origin",...opt,headers:opt.body?{"Content-Type":"application/json"}:{}})}catch(_){throw{message:"Couldn't reach your account. Check your connection and try again."}}
+  const j=await r.json().catch(()=>({}));if(r.status===401&&ME.signedIn){ME={available:true,signedIn:false};showAcct();showShelf();loadBook()}
+  if(!r.ok)throw{message:j.error||"Your account couldn't be reached. Please try again."};return j}
+const itemUrl=(k,id)=>"/api/me/items/"+k+(id==null?"":"/"+encodeURIComponent(id));
+const remote={list:k=>acctApi(itemUrl(k)).then(j=>j.items||[]),get:(k,id)=>acctApi(itemUrl(k,id)).then(j=>j.item||null),
+  put:(k,item,ifAbsent)=>acctApi(itemUrl(k,item.id),{method:"PUT",body:JSON.stringify({item:clean(item),ifAbsent:!!ifAbsent})}).then(j=>j.item),del:(k,id)=>acctApi(itemUrl(k,id),{method:"DELETE"})};
+const saved=()=>ME.signedIn?remote:local;
+// After a save to the account, its pictures live there: use the links from now on so the next save is small.
+function adopt(a,b,swap){if(!a||!b||typeof a!=="object"||typeof b!=="object")return;for(const k of Object.keys(a)){const x=a[k],y=b[k];
+  if(typeof x==="string"&&x.startsWith("data:image/")&&typeof y==="string"&&ACCT_IMG.test(y)){a[k]=y;swap.set(x,y);if(imgs.has(x))imgs.set(y,imgs.get(x))}else if(x&&typeof x==="object")adopt(x,y,swap)}}
+async function keep(kind,item){const out=await saved().put(kind,item);if(ME.signedIn&&out){const swap=new Map();adopt(item,out,swap);if(S.coloring.ai&&swap.has(S.coloring.ai.svg))S.coloring.ai.svg=swap.get(S.coloring.ai.svg)}return item}
+async function saveBook(b){try{await keep("book",b);showShelf()}catch(e){console.error(e);status(ME.signedIn?"This story couldn't be saved to your account. "+errCopy(e):"This story couldn't be saved to the bookshelf (the device may be out of space).","err")}}
+async function showShelf(){const el=$("shelf");let books=[];$("shelfNote").textContent=ME.signedIn?"Every story you make is saved to your HS Finest account, so you can read it or print it again on any device.":"Every story you make is saved here on this device, so you can read it or print it again later."+(ME.available?" Sign in to keep them in your account.":"");
+  try{books=await saved().list("book")}catch(e){el.textContent="";const p=document.createElement("p");p.className="empty";p.textContent=ME.signedIn?errCopy(e):"The bookshelf isn't available in this browser (private windows can block it).";el.append(p);return}
   books.sort((a,b)=>b.created-a.created);$("shelfTitle").textContent=books.length?`Bookshelf (${books.length})`:"Bookshelf";el.textContent="";
   if(!books.length){el.innerHTML='<p class="empty">Your stories will line up here after you make one.</p>';return}
   const cur=S.story.data&&S.story.data.id;
   books.forEach(b=>{const w=document.createElement("div");w.className="book";w.setAttribute("aria-current",String(b.id===cur));
     const o=document.createElement("button");o.type="button";o.className="open";
-    const cov=b.cover&&b.cover.svg;let pic;if(cov&&cov.startsWith("data:image/")){pic=document.createElement("img");pic.src=cov;pic.alt=""}else{pic=document.createElement("span");pic.className="ph"}
+    const cov=b.cover&&b.cover.svg;let pic;if(isPic(cov)){pic=document.createElement("img");pic.src=cov;pic.alt=""}else{pic=document.createElement("span");pic.className="ph"}
     const t=document.createElement("span");t.textContent=b.title||"Untitled story";
     const m=document.createElement("small");m.textContent=(b.name?"For "+b.name+" · ":"")+new Date(b.created).toLocaleDateString(undefined,{month:"short",day:"numeric"});
     o.append(pic,t,m);o.onclick=()=>openBook(b);
     const x=document.createElement("button");x.type="button";x.className="del";x.textContent="Delete";x.setAttribute("aria-label","Delete "+(b.title||"story"));
     x.onclick=async e=>{e.stopPropagation();if(!x.dataset.armed){x.dataset.armed="1";x.textContent="Sure?";setTimeout(()=>{delete x.dataset.armed;x.textContent="Delete"},3000);return}
-      try{await store("readwrite",s=>s.delete(b.id))}catch(_){}if(S.story.data&&S.story.data.id===b.id){S.story.data=null;render()}showShelf()};
+      try{await saved().del("book",b.id)}catch(e){status(errCopy(e),"err");return}if(S.story.data&&S.story.data.id===b.id){S.story.data=null;render()}showShelf()};
     w.append(o,x);el.append(w)})}
 function openBook(b){if(busyFlag)return;S.story.data=b;if(S.mode!=="story")setMode("story");else render();strip.scrollLeft=0;showShelf();status("Opened “"+(b.title||"story")+"”. Download PDF to print it again.");
   if(window.matchMedia("(max-width:899px)").matches)$("strip").scrollIntoView({behavior:"smooth",block:"start"})}
 
-/* ---------- coloring book (one per child name, this device only) ---------- */
+/* ---------- coloring book (one per child name, in the account or on this device) ---------- */
 const cbId=()=>"cb:"+(S.name||"").trim().toLowerCase();
-async function loadBook(){const id=cbId();let b=null;try{b=await store("readonly",s=>s.get(id),"coloring")}catch(_){}
+async function loadBook(){const id=cbId();let b=null;try{b=await saved().get("coloring",id)}catch(e){if(ME.signedIn)status(errCopy(e),"err")}
   if(id!==cbId())return;CB=b||{id,name:S.name,pages:[]};showBook();if(S.mode==="coloring"&&S.coloring.view==="book")render()}
-async function saveColoringBook(){CB.name=S.name;CB.updated=Date.now();try{await store("readwrite",s=>s.put(clean(CB)),"coloring")}catch(e){console.error(e);status("This page couldn't be saved to the coloring book (the device may be out of space).","err")}}
+async function saveColoringBook(){CB.name=S.name;CB.updated=Date.now();try{await keep("coloring",CB)}catch(e){console.error(e);status(ME.signedIn?"This page couldn't be saved to your account. "+errCopy(e):"This page couldn't be saved to the coloring book (the device may be out of space).","err")}}
 async function addToBook(pg,quiet){if(!pg||!pg.svg)return;if(CB.pages.some(x=>x.svg===pg.svg)){if(!quiet)status("That page is already in the book.");return}
   CB.pages.push({id:Date.now(),title:pg.title,fact:pg.fact||"",svg:pg.svg,age:S.age,created:Date.now()});await saveColoringBook();showBook();if(!quiet)status(`Added. The book has ${CB.pages.length} page${CB.pages.length===1?"":"s"}.`);if(S.coloring.view==="book")render()}
 function showBook(){const el=$("cbThumbs"),n=CB.pages.length;$("cbTitle").textContent=(S.name?S.name+"'s coloring book":"Coloring book")+(n?` (${n})`:"");el.textContent="";
   const cur=coloringPage();$("cbAdd").hidden=!cur.svg||CB.pages.some(x=>x.svg===cur.svg);
   if(!n){el.innerHTML='<p class="empty">Pages you draw will collect here.</p>';return}
   CB.pages.forEach((pg,i)=>{const w=document.createElement("div");w.className="book thumb";const o=document.createElement("button");o.type="button";o.className="open";o.title=pg.title||"Page "+(i+1);
-    let pic;if(String(pg.svg).startsWith("data:image/")){pic=document.createElement("img");pic.src=pg.svg;pic.alt=pg.title||""}else{pic=document.createElement("span");pic.className="ph";getImg(pg.svg).then(im=>{if(im){const c=document.createElement("img");c.src=im.src;c.alt="";pic.replaceWith(c)}})}
+    let pic;if(isPic(pg.svg)){pic=document.createElement("img");pic.src=pg.svg;pic.alt=pg.title||""}else{pic=document.createElement("span");pic.className="ph";getImg(pg.svg).then(im=>{if(im){const c=document.createElement("img");c.src=im.src;c.alt="";pic.replaceWith(c)}})}
     o.append(pic);o.onclick=()=>{S.coloring.ai={title:pg.title,fact:pg.fact,svg:pg.svg};S.coloring.src="ai";S.coloring.view="page";segSync("cView","page");syncScenes();render()};
     const x=document.createElement("button");x.type="button";x.className="del";x.textContent="×";x.setAttribute("aria-label","Remove "+(pg.title||"page")+" from the book");
     x.onclick=async e=>{e.stopPropagation();if(!x.dataset.armed){x.dataset.armed="1";x.textContent="Remove?";setTimeout(()=>{delete x.dataset.armed;x.textContent="×"},3000);return}
@@ -851,6 +876,33 @@ $("cView").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.colorin
 let nameTimer=0;$("name").addEventListener("input",()=>{clearTimeout(nameTimer);nameTimer=setTimeout(loadBook,400)});$("tGo").onclick=genWords;$("sGo").onclick=genStory;
 $("tTopic").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();genWords()}});
 
+/* ---------- account (optional Sign in with HS Finest) ---------- */
+let ME={available:false,signedIn:false};
+function showAcct(){const el=$("acct");el.textContent="";el.hidden=!ME.available;if(!ME.available)return;
+  if(!ME.signedIn){const a=document.createElement("a");a.className="btn";a.href="/api/auth/hsf/start";a.textContent="Sign in with HS Finest";a.title="Optional: keep your bookshelf and coloring books in your HS Finest account";
+    a.onclick=()=>{try{sessionStorage.setItem("littlespark:signing","1")}catch(_){}};el.append(a);return}
+  const w=document.createElement("span");w.className="who";w.textContent=ME.email||"Signed in";w.title=ME.email||"";
+  if(ME.pictures){const sm=document.createElement("small");sm.textContent=`${ME.pictures.used} of ${ME.pictures.limit} pictures today`;w.append(sm)}
+  const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="Sign out";
+  b.onclick=async()=>{if(busyFlag)return;try{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"})}catch(_){}
+    ME={available:true,signedIn:false};S.story.data=null;showAcct();showShelf();loadBook();render();status("Signed out. New stories and pages are saved on this device.")};
+  el.append(w,b)}
+// The first time someone signs in on a device, copy what's saved on it into the account.
+async function copyDevice(){const flag="littlespark:copied:"+(ME.email||"");try{if(localStorage.getItem(flag))return}catch(_){return}
+  let books=[],cbs=[];try{books=await local.list("book");cbs=await local.list("coloring")}catch(_){}
+  cbs=cbs.filter(c=>c&&Array.isArray(c.pages)&&c.pages.length);
+  if(books.length||cbs.length){status("Copying what's saved on this device to your account…","busy");let n=0;
+    try{for(const b of books){await remote.put("book",b,true);n++}
+      for(const cb of cbs){const have=await remote.get("coloring",cb.id);const add=cb.pages.filter(p=>!have||!have.pages.some(q=>q.id===p.id));
+        if(add.length){await remote.put("coloring",have?{...have,pages:[...have.pages,...add]}:cb);n++}}}
+    catch(e){console.error(e);status("Some saved items couldn't be copied to your account. "+errCopy(e)+" They're still on this device.","err");return}
+    status(`Copied ${n} saved item${n===1?"":"s"} from this device to your account.`)}
+  try{localStorage.setItem(flag,"1")}catch(_){}}
+async function initAccount(){try{const r=await fetch("/api/me",{credentials:"same-origin"});if(r.ok)ME=await r.json()}catch(_){}
+  showAcct();const qs=new URLSearchParams(location.search),err=qs.get("hsf_error");let signing=false;try{signing=!!sessionStorage.getItem("littlespark:signing");sessionStorage.removeItem("littlespark:signing")}catch(_){}
+  if(err){status(err.slice(0,200),"err");history.replaceState(null,"",location.pathname)}
+  else if(signing&&ME.signedIn)status("Signed in. Your stories and coloring books are saved to your HS Finest account.")}
+
 const PREF="littlespark:prefs";
 function savePrefs(){try{localStorage.setItem(PREF,JSON.stringify({name:S.name,age:S.age,look:S.look,pronoun:S.pronoun,border:S.border}))}catch(_){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem(PREF)||"null");if(p){if(typeof p.name==="string"){S.tracing.lines=S.tracing.lines.replace(nameLines(S.name),nameLines(p.name));S.name=p.name}
@@ -859,7 +911,8 @@ function start(){loadPrefs();$("look").value=S.look;$("pron").value=S.pronoun;
   $("name").value=S.name;$("border").value=S.border;$("cPrompt").value=S.coloring.prompt;$("cFact").checked=S.coloring.showFact;$("tLines").value=S.tracing.lines;$("tTopic").value=S.tracing.topic||"";
   $("tSize").value=S.tracing.size;$("tStyle").value=S.tracing.style;$("tBadge").checked=S.tracing.badge;$("sChar").value=S.story.character;$("sTheme").value=S.story.theme;$("bundle").checked=S.bundle;
   segSync("age",S.age);segSync("sArt",S.story.art);
-    segSync("cView",S.coloring.view);syncScenes();setMode(S.mode);showShelf();loadBook();
+    segSync("cView",S.coloring.view);syncScenes();setMode(S.mode);
+  initAccount().then(async()=>{await Promise.all([showShelf(),loadBook()]);if(ME.signedIn){await copyDevice();showShelf();loadBook()}});
   ["name","look","pron","border"].forEach(id=>$(id).addEventListener("change",savePrefs));$("age").addEventListener("click",()=>setTimeout(savePrefs));}
 start({});
 }

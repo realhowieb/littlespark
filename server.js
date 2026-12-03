@@ -3,6 +3,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const account = require("./account");
 
 const PORT = Number(process.env.PORT || 3000);
 const KEY = process.env.GEMINI_API_KEY || "";
@@ -29,15 +30,27 @@ const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 // ---------- limits (in memory; fine for one Render instance) ----------
 const perIp = new Map(); // ip -> [timestamps]
 let day = new Date().toISOString().slice(0, 10), dayCount = 0;
-function takeImage(ip) {
+function takeIpImage(ip) {
+  const now = Date.now(), list = (perIp.get(ip) || []).filter(t => now - t < 3600e3);
+  if (list.length >= HOURLY_IMAGES_PER_IP) return "That's a lot of pictures! Take a short break and try again in a little while.";
+  list.push(now); perIp.set(ip, list);
+  return null;
+}
+// Signed in: counted per HS Finest account per day. Signed out: per visitor (IP) per hour.
+// The whole site's daily cap applies to everyone.
+async function takeImage(who) {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== day) { day = today; dayCount = 0; }
   if (dayCount >= DAILY_IMAGE_LIMIT) return "The studio has made all its pictures for today. Please come back tomorrow.";
-  const now = Date.now(), list = (perIp.get(ip) || []).filter(t => now - t < 3600e3);
-  if (list.length >= HOURLY_IMAGES_PER_IP) return "That's a lot of pictures! Take a short break and try again in a little while.";
-  list.push(now); perIp.set(ip, list); dayCount++;
-  return null;
+  let msg;
+  if (who.user) {
+    try { msg = await account.takeImage(who.user); }
+    catch (e) { console.error("account limit check failed, using the visitor limit:", e.message); msg = takeIpImage(who.ip); }
+  } else msg = takeIpImage(who.ip);
+  if (!msg) dayCount++;
+  return msg;
 }
+const withUsage = async (who, out) => (who.user ? { ...out, pictures: await account.usage(who.user).catch(() => undefined) } : out);
 setInterval(() => { const now = Date.now(); for (const [ip, l] of perIp) if (!l.some(t => now - t < 3600e3)) perIp.delete(ip); }, 600e3).unref();
 
 // ---------- Gemini ----------
@@ -118,20 +131,20 @@ const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().s
 const age = v => (AGE_ART[v] ? v : "5-6");
 
 const routes = {
-  async coloring(b, ip) {
+  async coloring(b, ctx) {
     const subject = clip(b.prompt, 240);
     if (!subject) throw new Friendly("Describe a picture first.");
     const a = age(b.age), name = clip(b.name, 24), childLook = clip(b.childLook, 120);
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const who = name && childLook && new RegExp(`\\b${esc}\\b`, "i").test(subject) ? ` ${name} is a child who looks like this (draw it clearly in the line art): ${childLook}.` : "";
-    const limit = takeImage(ip);
+    const limit = await takeImage(ctx);
     if (limit) throw new Friendly(limit, 429);
     const [img, info] = await Promise.all([
       image(`Children's printable coloring book page illustration of: ${subject}.${who} Pure solid white background, crisp bold black ink outlines only, zero shading, zero gray tones, zero color fill, clean closed line art, ${AGE_ART[a]}, one big friendly main subject, centered composition, no text, no border frame.`, "3:4"),
       json(`For a children's coloring page of "${subject}" (ages ${a}), give a short fun title (at most 5 words) and one true, kid-friendly fun fact related to it, starting with "Fun fact:", under 22 words.`,
         { type: "OBJECT", properties: { title: { type: "STRING" }, fact: { type: "STRING" } }, propertyOrdering: ["title", "fact"] }).catch(() => ({})),
     ]);
-    return { image: img, title: clip(info.title, 60) || clip(subject, 42), fact: clip(info.fact, 200) };
+    return withUsage(ctx, { image: img, title: clip(info.title, 60) || clip(subject, 42), fact: clip(info.fact, 200) });
   },
 
   async story(b) {
@@ -161,10 +174,10 @@ Also give: "look", one or two sentences fixing how ${name} and the co-star look 
     };
   },
 
-  async illustration(b, ip) {
+  async illustration(b, ctx) {
     const scene = clip(b.scene, 300), look = clip(b.look, 500);
     if (!scene) throw new Friendly("Missing scene.");
-    const limit = takeImage(ip);
+    const limit = await takeImage(ctx);
     if (limit) throw new Friendly(limit, 429);
     const line = b.style === "line";
     const style = line
@@ -172,7 +185,7 @@ Also give: "look", one or two sentences fixing how ${name} and the co-star look 
       : "warm, gentle pastel watercolor children's bedtime storybook illustration, cozy moonlight glow, charming classic picture-book style";
     const ref = typeof b.ref === "string" && b.ref.length < 4_500_000 ? b.ref : null;
     const prompt = `${style}. Scene: ${scene}. Characters: ${look}. ${ref ? "Keep the characters looking exactly as they do in the attached cover picture. " : ""}No text or letters anywhere in the picture.`;
-    return { image: await image(prompt, "4:3", ref) };
+    return withUsage(ctx, { image: await image(prompt, "4:3", ref) });
   },
 
   async words(b) {
@@ -211,22 +224,27 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" });
       return res.end(indexHtml());
     }
+    if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) {
+      if (await account.handle(req, res, url, { send, readBody })) return;
+    }
     const m = /^\/api\/(coloring|story|illustration|words)$/.exec(url.pathname);
     if (m && req.method === "POST") {
       if (!String(req.headers["content-type"] || "").includes("application/json")) throw new Friendly("Bad request.", 415);
       const body = await readBody(req, m[1] === "illustration" ? 6_000_000 : 20_000);
       const t0 = Date.now();
       try {
-        const out = await routes[m[1]](body, ip);
+        const out = await routes[m[1]](body, { ip, user: account.user(req) });
         console.log(`${m[1]} ok in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
         return send(res, 200, out);
       } catch (e) { console.log(`${m[1]} failed in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${e.message}`); throw e; }
     }
     send(res, 404, { error: "Not found" });
   } catch (e) {
-    if (!(e instanceof Friendly)) console.error(e);
-    send(res, e.status || 500, { error: e instanceof Friendly ? e.message : "Something went wrong. Please try again." });
+    const known = e instanceof Friendly || e instanceof account.AccountError;
+    if (!known) console.error(e);
+    if (res.headersSent) return res.end();
+    send(res, e.status || 500, { error: known ? e.message : "Something went wrong. Please try again." });
   }
 });
 server.requestTimeout = 300e3;
-server.listen(PORT, () => console.log(`LittleSpark on :${PORT} (image ${IMAGE_MODEL}, text ${TEXT_MODEL}, key ${KEY ? "set" : "MISSING"})`));
+server.listen(PORT, () => console.log(`LittleSpark on :${PORT} (image ${IMAGE_MODEL}, text ${TEXT_MODEL}, key ${KEY ? "set" : "MISSING"}, HS Finest sign-in ${account.enabled ? "on" : "off"})`));
