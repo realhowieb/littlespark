@@ -12,7 +12,7 @@ Printable activities for kids, made from a couple of prompts:
 
 Every page is drawn on a canvas at US Letter size (8.5 × 11 in), so the preview matches the downloaded PDF exactly.
 
-Live at https://littlespark.hsfinest.com
+Live at https://studio.littlespark.hsfinest.com (the Little Spark Studios store is at https://littlespark.hsfinest.com)
 
 ## How it works
 
@@ -58,5 +58,5 @@ The test starts a fake Gemini API, so it needs no key.
 ## Deploy on Render
 
 1. New → Blueprint, pick this repo (it reads `render.yaml`), and enter `GEMINI_API_KEY` when asked.
-2. Add the custom domain `littlespark.hsfinest.com` to the service.
-3. In DNS for hsfinest.com, add a CNAME record `littlespark` pointing to the service's `onrender.com` address.
+2. Add the custom domain `studio.littlespark.hsfinest.com` to the service.
+3. In DNS for hsfinest.com, add a CNAME record `studio.littlespark` pointing to the service's `onrender.com` address.
