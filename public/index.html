@@ -166,7 +166,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--mode)}
 
     <div class="card" data-panel="coloring">
       <h2 id="cbTitle">Coloring book</h2>
-      <p class="note">Every page you draw is added to this book automatically and saved on this device. Show the whole book to print it as one PDF.</p>
+      <p class="note" id="cbNote">Every page you draw is added to this book automatically and saved on this device. Show the whole book to print it as one PDF.</p>
       <div class="seg" id="cView" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-v="page">This page</button><button type="button" data-v="book">Whole book</button></div>
       <div class="thumbs" id="cbThumbs"></div>
       <button class="btn ghost" type="button" id="cbAdd">Add this page to the book</button>
@@ -800,7 +800,7 @@ function adopt(a,b,swap){if(!a||!b||typeof a!=="object"||typeof b!=="object")ret
   if(typeof x==="string"&&x.startsWith("data:image/")&&typeof y==="string"&&ACCT_IMG.test(y)){a[k]=y;swap.set(x,y);if(imgs.has(x))imgs.set(y,imgs.get(x))}else if(x&&typeof x==="object")adopt(x,y,swap)}}
 async function keep(kind,item){const out=await saved().put(kind,item);if(ME.signedIn&&out){const swap=new Map();adopt(item,out,swap);if(S.coloring.ai&&swap.has(S.coloring.ai.svg))S.coloring.ai.svg=swap.get(S.coloring.ai.svg)}return item}
 async function saveBook(b){try{await keep("book",b);showShelf()}catch(e){console.error(e);status(ME.signedIn?"This story couldn't be saved to your account. "+errCopy(e):"This story couldn't be saved to the bookshelf (the device may be out of space).","err")}}
-async function showShelf(){const el=$("shelf");let books=[];$("shelfNote").textContent=ME.signedIn?"Every story you make is saved to your HS Finest account, so you can read it or print it again on any device.":"Every story you make is saved here on this device, so you can read it or print it again later."+(ME.available?" Sign in to keep them in your account.":"");
+async function showShelf(){const el=$("shelf");let books=[];$("cbNote").textContent="Every page you draw is added to this book automatically and saved "+(ME.signedIn?"to your HS Finest account":"on this device")+". Show the whole book to print it as one PDF.";$("shelfNote").textContent=ME.signedIn?"Every story you make is saved to your HS Finest account, so you can read it or print it again on any device.":"Every story you make is saved here on this device, so you can read it or print it again later."+(ME.available?" Sign in to keep them in your account.":"");
   try{books=await saved().list("book")}catch(e){el.textContent="";const p=document.createElement("p");p.className="empty";p.textContent=ME.signedIn?errCopy(e):"The bookshelf isn't available in this browser (private windows can block it).";el.append(p);return}
   books.sort((a,b)=>b.created-a.created);$("shelfTitle").textContent=books.length?`Bookshelf (${books.length})`:"Bookshelf";el.textContent="";
   if(!books.length){el.innerHTML='<p class="empty">Your stories will line up here after you make one.</p>';return}
